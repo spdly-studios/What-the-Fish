@@ -38,10 +38,11 @@ let startTime = 0, lastSpawn = 0, spawnIn = .7, bob = 0, toastTimer = 0, shake =
 let hookDepthTarget = 0, lastHandDetectedAt = 0, lastHandDiagnosticAt = 0;
 let entities = [], particles = [], scorePopups = [], caughtItems = [], ambientBubbles = [];
 let mediaStream = null, handWorker = null, trackerLoading = false, cameraReady = false;
+let trackerDelegate = 'pending';
 let handActive = false, handCenterX = .5, handCenterY = .5, handTargetX = .5, handTargetY = .5;
 let handFramePending = false, lastVisionTick = 0, lastTimestamp = -1, previousPalm = null;
 let filteredPalmX = null, filteredPalmY = null;
-let trackerInputSize = 384, inferenceAverageMs = 0, lastQualityChangeAt = 0, fastInferenceSince = 0;
+let trackerInputSize = 384, trackerMaxInputSize = 384, inferenceAverageMs = 0, lastQualityChangeAt = 0, fastInferenceSince = 0;
 let whaleSpawnAt = 0;
 let activeKeys = new Set(), audioContext = null, audioMaster = null, ambientNoiseBuffer = null, ambientSources = [], ambientBubbleTimer = 0, bestScore = Number(localStorage.getItem('wtf-best') || 0);
 const debugEvents = [];
@@ -836,12 +837,12 @@ function getCameraDebugReport() {
       videoPaused: ui.cameraVideo.paused,
     },
     tracker: {
-      delegate: 'CPU', model: 'Hand Landmarker', state: handActive ? 'tracking_hand' : cameraReady ? 'searching_for_hand' : 'not-ready',
+      delegate: trackerDelegate, model: 'Hand Landmarker', state: handActive ? 'tracking_hand' : cameraReady ? 'searching_for_hand' : 'not-ready',
       handsPerFrame: 1, inferences: handStats.inferences, detections: handStats.detections,
       misses: handStats.misses, lastInferenceMs, lastHandConfidence,
       lastDetectionAgoMs: lastHandDetectedAt ? Math.max(0, Math.round(performance.now() - lastHandDetectedAt)) : null,
       searchElapsedMs: handSearchStartedAt ? Math.max(0, Math.round(performance.now() - handSearchStartedAt)) : null,
-      execution: 'classic Web Worker', visionVersion: '0.10.36-rc.20260613', inputSize: '320x240',
+      execution: 'classic Web Worker', visionVersion: '0.10.36-rc.20260613', inputSize: `${trackerInputSize}x${Math.round(trackerInputSize * .75)}`,
       controls: 'relative hand motion integrates into horizontal and vertical hook control',
     },
     lastError: cameraError,
@@ -947,7 +948,7 @@ async function enableCamera() {
     cameraState = 'loading_hand_model';
     const loadStarted = performance.now();
     const visionVersion = '0.10.36-rc.20260613';
-    cameraLog('hand_model_loading', { model: 'Hand Landmarker', delegate: 'CPU', execution: 'classic Web Worker', visionVersion, handsPerFrame: 1 });
+    cameraLog('hand_model_loading', { model: 'Hand Landmarker', delegate: 'GPU with CPU fallback', execution: 'classic Web Worker', visionVersion, handsPerFrame: 1 });
     const worker = new Worker(new URL('./hand-tracker-worker.js', import.meta.url));
     handWorker = worker;
     worker.addEventListener('message', handleHandWorkerMessage);
@@ -955,7 +956,7 @@ async function enableCamera() {
       name: event.error?.name || 'WorkerError', stage: 'worker_runtime', stack: event.error?.stack || null,
     }));
 
-    await new Promise((resolve, reject) => {
+    const trackerReady = await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => finish(reject, new Error('Hand tracker worker did not initialize in time.')), 30000);
       const cleanup = () => {
         clearTimeout(timeout);
@@ -986,8 +987,12 @@ async function enableCamera() {
     previousPalm = null; handFramePending = false;
     filteredPalmX = null; filteredPalmY = null;
     hookDepthTarget = middleFishingDepth(); lastVisionTick = 0; lastTimestamp = -1;
-    cameraLog('hand_model_ready', { elapsedMs: Math.round(performance.now() - loadStarted), delegate: 'CPU', execution: 'classic Web Worker', visionVersion });
-    cameraLog('hand_search_started', { videoReadyState: ui.cameraVideo.readyState, camera: getCameraSummary(), handsPerFrame: 1 });
+    trackerDelegate = trackerReady.delegate || 'CPU';
+    trackerMaxInputSize = trackerDelegate === 'GPU' ? 480 : 384;
+    trackerInputSize = trackerMaxInputSize;
+    inferenceAverageMs = 0; fastInferenceSince = 0; lastQualityChangeAt = performance.now();
+    cameraLog('hand_model_ready', { elapsedMs: Math.round(performance.now() - loadStarted), delegate: trackerDelegate, gpuFallbackReason: trackerReady.gpuError || null, execution: 'classic Web Worker', visionVersion });
+    cameraLog('hand_search_started', { videoReadyState: ui.cameraVideo.readyState, camera: getCameraSummary(), handsPerFrame: 1, delegate: trackerDelegate, inputSize: `${trackerInputSize}x${Math.round(trackerInputSize * .75)}` });
     ui.cameraPill.hidden = false;
     ui.cameraButtonText.textContent = 'CAMERA READY';
     ui.cameraStatus.textContent = 'Hand tracker ready — show your right hand, palm facing the camera. Move it to steer; hold still to stop.';
@@ -1059,11 +1064,11 @@ function acceptHandPosition(centerX, centerY, now, frameTimestamp, confidence, i
   const qualityNow = performance.now();
   if (qualityNow - lastQualityChangeAt > 2200) {
     let nextSize = trackerInputSize;
-    if (inferenceAverageMs > 68 && trackerInputSize > 256) nextSize = trackerInputSize - 64;
-    else if (inferenceAverageMs > 46 && trackerInputSize > 320) nextSize = 320;
+    if (inferenceAverageMs > 62 && trackerInputSize > 320) nextSize = trackerInputSize - 64;
+    else if (inferenceAverageMs > 44 && trackerInputSize > 320) nextSize = 320;
     else if (inferenceAverageMs < 25) {
       if (!fastInferenceSince) fastInferenceSince = qualityNow;
-      if (qualityNow - fastInferenceSince > 5000 && trackerInputSize < 384) nextSize = trackerInputSize + 64;
+      if (qualityNow - fastInferenceSince > 5000 && trackerInputSize < trackerMaxInputSize) nextSize = Math.min(trackerMaxInputSize, trackerInputSize + 64);
     } else fastInferenceSince = 0;
     if (nextSize !== trackerInputSize) {
       trackerInputSize = nextSize; lastQualityChangeAt = qualityNow; fastInferenceSince = 0;

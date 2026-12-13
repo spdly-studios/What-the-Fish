@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#072a48">
+  <meta name="description" content="A feel-good, move-to-play ocean cleanup arcade game. Catch the rubbish. Let the fish swim free.">
+  <title>What the Fish!? — Make waves, not waste.</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="game-shell">
+    <canvas id="ocean" aria-hidden="true"></canvas>
+
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="What the Fish home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="brand-copy">WHAT THE <b>FISH!?</b></span>
+      </a>
+
+      <div class="game-hud" id="gameHud" aria-label="Game stats" hidden>
+        <div class="hud-stat time-stat"><span class="hud-icon clock-icon" aria-hidden="true"></span><span id="timer">01:00</span></div>
+        <div class="hud-stat score-stat"><span class="hud-label">SCORE</span><span id="score">0</span></div>
+        <div class="hud-stat lives-stat"><span class="hud-label">FISH LIVES</span><span id="lives" class="hearts" aria-label="3 lives">♥♥♥</span></div>
+      </div>
+
+      <div class="top-actions">
+        <span class="camera-pill" id="cameraPill" hidden><i></i><span id="cameraPillText">CAMERA ON</span></span>
+        <button class="debug-toggle" id="debugToggle" type="button" hidden aria-expanded="false" aria-controls="debugPanel">DEBUG</button>
+        <button class="icon-button sound-toggle" id="soundToggle" type="button" aria-label="Mute sound" title="Mute sound">
+          <svg class="sound-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <svg class="sound-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <aside class="debug-panel" id="debugPanel" hidden aria-label="Camera debug report">
+      <div class="debug-heading"><span>CAMERA DIAGNOSTICS</span><button id="debugClose" type="button" aria-label="Close diagnostics">×</button></div>
+      <p class="debug-description">Local camera and hand-tracker status. No video or hand-landmark coordinates are included. Console: <b>copyWhatTheFishDebugReport()</b></p>
+      <pre class="debug-report" id="debugReport">Camera diagnostics will appear after you enable the camera.</pre>
+      <button class="debug-copy" id="copyDebugButton" type="button">COPY DEBUG REPORT</button>
+    </aside>
+
+    <section class="screen intro-screen" id="introScreen" aria-labelledby="introTitle">
+      <div class="intro-copy">
+        <div class="eyebrow"><span class="eyebrow-sparkle">✳</span> THE OCEAN NEEDS A HAND</div>
+        <h1 id="introTitle">Make waves.<br><span>Not waste.</span></h1>
+        <p class="intro-description">A little sea bot. A whole lot of rubbish.<br>Help clean up the ocean, one catch at a time.</p>
+        <div class="intro-actions">
+          <button class="primary-button" id="startButton" type="button"><span>LET’S DIVE IN</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+          <button class="camera-button" id="cameraButton" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 10 20 7v10l-5-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><rect x="3" y="6" width="12" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/></svg>
+            <span id="cameraButtonText">PLAY WITH CAMERA</span><span class="camera-optional">OPTIONAL</span>
+          </button>
+          <p class="camera-status" id="cameraStatus" aria-live="polite">Camera access stays on this device.</p>
+        </div>
+      </div>
+
+      <aside class="how-card" aria-label="How to play">
+        <div class="how-card-top"><span>THE MISSION</span><span class="mission-clock">60 <small>SEC</small></span></div>
+        <div class="mission-rule"><span class="rule-icon plastic-icon" aria-hidden="true"><svg viewBox="0 0 38 38"><path d="M15 5h8v6l3 3v17H12V14l3-3V5Z"/><path d="M15 9h8M13 16h12"/></svg></span><span><b>Hook the plastic</b><small>Collect it for points</small></span><strong class="positive">+</strong></div>
+        <div class="mission-rule"><span class="rule-icon fish-icon" aria-hidden="true"><svg viewBox="0 0 38 38"><path d="M7 19c5-8 17-9 23-2l4-4v12l-4-4c-6 8-18 7-23-2Z"/><circle cx="17" cy="17" r="1.3"/></svg></span><span><b>Let fish go</b><small>Fish caught = −50 pts &amp; 1 life</small></span><strong class="negative">♥ <small>−1</small></strong></div>
+        <div class="how-divider"></div>
+        <div class="control-hint"><span class="move-icon" aria-hidden="true">↔</span><span>Keyboard: <b>← →</b> / <b>A D</b> + <b>↑ ↓</b> / <b>W S</b></span></div>
+        <p class="hint-line" id="controlHint">Move your hand to move the hook; hold still to stop.</p>
+      </aside>
+
+      <div class="intro-footer"><span><i class="footer-dot"></i> A tiny game for a big blue planet</span><span class="footer-version">MADE TO MOVE <b>·</b> MADE FOR THE SEA</span></div>
+    </section>
+
+    <section class="screen end-screen" id="endScreen" aria-labelledby="endTitle" hidden>
+      <div class="end-card">
+        <div class="end-stamp" id="endStamp" aria-hidden="true">✳</div>
+        <p class="eyebrow" id="endEyebrow">THE SEA SAYS THANK YOU</p>
+        <h2 id="endTitle">Look at you,<br><span>sea saver.</span></h2>
+        <div class="final-score-wrap"><span class="final-score-label">YOUR CLEANUP SCORE</span><strong id="finalScore">0</strong></div>
+        <div class="end-stats"><span><i class="end-stat-dot plastic-dot"></i><b id="plasticCaught">0</b> bits of plastic caught</span><span><i class="end-stat-dot fish-dot"></i><b id="fishFreed">0</b> fish met on the way</span></div>
+        <p class="best-score" id="bestScore">BEST DIVE <b>0</b></p>
+        <button class="primary-button play-again-button" id="playAgainButton" type="button"><span>LET’S GO AGAIN</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+        <p class="end-note" id="endNote">A cleaner ocean starts with little things.</p>
+      </div>
+    </section>
+
+    <aside class="camera-preview" id="cameraPreview" hidden aria-label="Live camera preview">
+      <video id="cameraVideo" autoplay muted playsinline></video>
+      <div class="preview-overlay"><span class="rec-dot"></span><span id="previewLabel">SHOW RIGHT HAND</span></div>
+      <div class="tracking-mark" id="trackingMark" aria-hidden="true"><span></span></div>
+    </aside>
+
+    <div class="toast" id="toast" aria-live="polite"></div>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

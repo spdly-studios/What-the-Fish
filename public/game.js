@@ -456,6 +456,11 @@ function drawPlastic(e, t) {
     ctx.fillStyle = 'rgba(8, 44, 64, .92)'; ctx.fill();
     ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
   }
+  // Close the sticker transform here, not at the end of the function: the tag below is placed
+  // in screen space, and leaving this save open pushed one state onto the canvas stack every
+  // frame for every sticker on screen. That stack grew into the thousands, which is what made
+  // the picture slow down and what drew the scene twice at an old sticker's offset.
+  ctx.restore();
   const tag = `+${e.points}`;
   ctx.font = '500 7px "DM Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let tagWidth = TAG_WIDTHS.get(tag);
@@ -1242,9 +1247,64 @@ function reportFrameError(error) {
   if (frameErrorCount > 5) return;
   console.error('[What the Fish!? frame]', error?.message || String(error), error?.stack || '');
 }
-function paint(t) {
-  const resized = resizePending ? (resizePending = false, resize()) : false;
+// Nothing a frame does may stop the loop: the body, the resize and the overlay all run
+// inside the try, and the next frame is requested from finally. A throw therefore shows
+// up on screen instead of freezing the picture with the last numbers still on it.
+let fatalText = '';
+let lastPaintAt = performance.now();
+
+function fatalLines(error) {
+  const message = error?.message || String(error);
+  const stack = (error?.stack || '').split('\n').filter(Boolean).slice(0, 3).join('\n');
+  return message + (stack ? '\n' + stack : '');
+}
+
+function drawFatalBox() {
   try {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    const lines = fatalText.split('\n').slice(0, 6);
+    let widest = 0;
+    for (const line of lines) widest = Math.max(widest, ctx.measureText(line).width);
+    const pad = 7, lineHeight = 14, x = 6, y = DEBUG_OVERLAY ? 158 : 60;
+    const boxW = Math.min(width - 12, widest + pad * 2);
+    const boxH = lines.length * lineHeight + pad * 2;
+    ctx.fillStyle = '#ff1f4b';
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.fillStyle = '#ffffff';
+    lines.forEach((line, i) => ctx.fillText(line.slice(0, 96), x + pad, y + pad + i * lineHeight));
+    ctx.restore();
+  } catch (error) { /* the error box must never be the thing that breaks a frame */ }
+}
+
+function paintFatal(label, error) {
+  fatalText = label + '\n' + fatalLines(error);
+  drawFatalBox();
+}
+
+window.addEventListener('error', (event) => {
+  const where = `${(event.filename || '').split('/').pop() || '?'}:${event.lineno || 0}:${event.colno || 0}`;
+  paintFatal(`JS ERROR ${where}`, event.error || event.message);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  paintFatal('UNHANDLED PROMISE', event.reason);
+});
+
+// The interval runs off the timer queue, so it still reports when requestAnimationFrame
+// has stopped calling us.
+setInterval(() => {
+  const gap = performance.now() - lastPaintAt;
+  if (mode === 'playing' && gap > 1400) {
+    paintFatal(`LOOP STALLED ${(gap / 1000).toFixed(1)}s  frame ${Math.round(lastFrameMs)}ms`,
+      `entities ${entities.length} particles ${particles.length} popups ${scorePopups.length} caught ${caughtItems.length}`);
+  }
+}, 500);
+
+function paint(t) {
+  try {
+    const resized = resizePending ? (resizePending = false, resize()) : false;
     if (!lastFrame || resized) lastFrame = t;
     const rawDt = (t - lastFrame) / 1000;
     const dt = Math.min(.04, Math.max(.001, rawDt)); lastFrame = t;
@@ -1270,13 +1330,17 @@ function paint(t) {
     }
     if (particles.length || scorePopups.length) drawParticles(dt);
     ctx.restore();
+    if (DEBUG_OVERLAY) drawDebugOverlay();
   } catch (error) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch (restoreError) { /* ignore */ }
     lastFrameError = error?.message || String(error);
     reportFrameError(error);
+    paintFatal('FRAME ERROR', error);
+  } finally {
+    lastPaintAt = performance.now();
+    if (fatalText) drawFatalBox();
+    requestAnimationFrame(paint);
   }
-  if (DEBUG_OVERLAY) drawDebugOverlay();
-  requestAnimationFrame(paint);
 }
 
 ui.start.addEventListener('click', beginGame);

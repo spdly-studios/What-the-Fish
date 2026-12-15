@@ -69,10 +69,19 @@ let handSearchStartedAt = 0, lastTrackingHeartbeatAt = 0, lastHandErrorLogAt = 0
 let lastInferenceMs = null, lastHandConfidence = null, lastHandLossLogAt = 0, lastHookSfxAt = 0, lastFishSfxAt = 0;
 const CATCH_FLIGHT_MS = 900;
 
+// A phone fires resize every time the address bar slides. The work is deferred to the
+// next frame and skipped when the size has not actually changed, and the canvas is only
+// reallocated at the top of the frame that redraws it, so no cleared (black) frame shows.
+let resizePending = false;
+function scheduleResize() { resizePending = true; }
 function resize() {
-  width = window.innerWidth;
-  height = window.innerHeight;
-  dpr = Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1.12 : 1.35);
+  const nextWidth = window.innerWidth;
+  const nextHeight = window.innerHeight;
+  const nextDpr = Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1.12 : 1.35);
+  if (nextWidth === width && nextHeight === height && nextDpr === dpr) return;
+  width = nextWidth;
+  height = nextHeight;
+  dpr = nextDpr;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   canvas.style.width = `${width}px`;
@@ -81,8 +90,7 @@ function resize() {
   ctx.imageSmoothingEnabled = true;
   surfaceY = clamp(height * (height < 600 ? .23 : .235), 126, 190);
   rodBase = surfaceY - 18;
-  boatX = boatX || width * .51;
-  boatX = clamp(boatX, 62, width - 62);
+  boatX = clamp(boatX || width * .51, 62, width - 62);
   hookDepthTarget = hookDepthTarget || middleFishingDepth();
   hookY = hookY || hookDepthTarget;
   seedBubbles();
@@ -1195,23 +1203,36 @@ function scheduleHandFrame(now) {
     })
     .catch((error) => handleHandWorkerError(error?.message || String(error), { name: error?.name, stage: 'capture_frame', stack: error?.stack }));
 }
+let frameErrorCount = 0;
+// A bad frame must not stop the loop: log it, put the transform back and keep drawing.
+function reportFrameError(error) {
+  frameErrorCount += 1;
+  if (frameErrorCount > 5) return;
+  console.error('[What the Fish!? frame]', error?.message || String(error), error?.stack || '');
+}
 function paint(t) {
-  if (!lastFrame) lastFrame = t;
-  const dt = Math.min(.04, Math.max(.001, (t - lastFrame) / 1000)); lastFrame = t;
-  scheduleHandFrame(t);
-  const shakeX = shake > 0 ? Math.sin(t * .13) * shake * 8 : 0;
-  ctx.save(); ctx.translate(shakeX, 0);
-  drawBackground(t, dt);
-  if (mode === 'playing') gameTick(t, dt);
-  else if (mode === 'intro') { drawBoat(t, dt); drawHook(t, dt); }
-  else {
-    drawBoat(t, dt);
-    drawHook(t, dt);
-    for (const e of entities) drawEntity(e, t, dt);
-    drawCaughtItems(t);
+  if (resizePending) { resizePending = false; resize(); }
+  try {
+    if (!lastFrame) lastFrame = t;
+    const dt = Math.min(.04, Math.max(.001, (t - lastFrame) / 1000)); lastFrame = t;
+    scheduleHandFrame(t);
+    const shakeX = shake > 0 ? Math.sin(t * .13) * shake * 8 : 0;
+    ctx.save(); ctx.translate(shakeX, 0);
+    drawBackground(t, dt);
+    if (mode === 'playing') gameTick(t, dt);
+    else if (mode === 'intro') { drawBoat(t, dt); drawHook(t, dt); }
+    else {
+      drawBoat(t, dt);
+      drawHook(t, dt);
+      for (const e of entities) drawEntity(e, t, dt);
+      drawCaughtItems(t);
+    }
+    if (particles.length || scorePopups.length) drawParticles(dt);
+    ctx.restore();
+  } catch (error) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    reportFrameError(error);
   }
-  if (particles.length || scorePopups.length) drawParticles(dt);
-  ctx.restore();
   requestAnimationFrame(paint);
 }
 
@@ -1242,6 +1263,7 @@ ui.sound.title = 'Turn sound on';
 const dragSurface = document.querySelector('.game-shell') || canvas;
 dragSurface.addEventListener('pointerdown', (event) => {
   if (mode !== 'playing') return;
+  if (event.target.closest('button, a, input, textarea, select, .debug-panel, .topbar')) return;
   dragPointerId = event.pointerId;
   dragTargetX = event.clientX;
   if (dragSurface.setPointerCapture) dragSurface.setPointerCapture(event.pointerId);
@@ -1257,7 +1279,8 @@ const endDrag = (event) => {
 dragSurface.addEventListener('pointerup', endDrag);
 dragSurface.addEventListener('pointercancel', endDrag);
 dragSurface.addEventListener('pointerleave', endDrag);
-window.addEventListener('resize', resize, { passive: true });
+window.addEventListener('resize', scheduleResize, { passive: true });
+window.addEventListener('orientationchange', scheduleResize, { passive: true });
 window.addEventListener('keydown', (event) => {
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'A', 'd', 'D', 'w', 'W', 's', 'S'].includes(event.key)) activeKeys.add(event.key);

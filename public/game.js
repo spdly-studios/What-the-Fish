@@ -987,6 +987,7 @@ const CATCH_VOICE_FILES = [
   { file: 'catch-logmeme.mp3', weight: 1 },
   { file: 'catch-uda.mp3', weight: 2 },
   { file: 'catch-haichalo.mp3', weight: 2 },
+  { file: 'catch-extra.mp3', weight: 1 },
 ];
 const CATCH_VOICES = CATCH_VOICE_FILES.map(({ file }) => {
   const clip = new Audio(file);

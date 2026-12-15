@@ -56,7 +56,7 @@ let width = 0, height = 0, dpr = 1, surfaceY = 166, boatX = 0, hookY = 0, rodBas
 let mode = 'intro', lastFrame = 0, elapsed = 0, score = 0, lives = 3, plasticCount = 0, fishCount = 0;
 let startTime = 0, lastSpawn = 0, spawnIn = .7, bob = 0, toastTimer = 0, shake = 0, soundOn = false;
 let hookDepthTarget = 0, lastHandDetectedAt = 0, lastHandDiagnosticAt = 0;
-let dragTargetX = null, dragPointerId = null;
+let dragTargetX = null, dragTargetDepth = null, dragPointerId = null;
 let entities = [], particles = [], scorePopups = [], caughtItems = [], ambientBubbles = [];
 let mediaStream = null, handWorker = null, trackerLoading = false, cameraReady = false;
 let trackerDelegate = 'pending';
@@ -654,7 +654,7 @@ function beginGame() {
   mode = 'playing'; elapsed = 0; score = 0; lives = 3; fishCount = 0; plasticCount = 0;
   entities = []; particles = []; scorePopups = []; startTime = performance.now(); lastSpawn = startTime; spawnIn = .85;
   whaleSpawnAt = startTime + random(8, 13) * 1000;
-  shake = 0; boatX = width * .5; hookDepthTarget = middleFishingDepth(); hookY = hookDepthTarget;
+  shake = 0; boatX = width * .5; hookDepthTarget = middleFishingDepth(); hookY = hookDepthTarget; dragTargetDepth = null;
   handTargetX = .5; handTargetY = .5; previousPalm = null;
   filteredPalmX = null; filteredPalmY = null;
   caughtItems = [];
@@ -694,6 +694,11 @@ function gameTick(t, dt) {
     const errorX = desiredX - boatX;
     const maxStep = width * 3.0 * dt;
     boatX += clamp(errorX * (1 - Math.exp(-dt * 14)), -maxStep, maxStep);
+  }
+  // Dragging up and down reels the hook: the finger's height picks the depth, and drawHook
+  // eases the hook towards it so the line visibly lengthens and shortens.
+  if (dragTargetDepth != null && mode === 'playing') {
+    hookDepthTarget = clamp(dragTargetDepth, fishingDepth(), deepFishingDepth());
   }
   if (handActive) {
     const desiredX = clamp(handTargetX * width, 62, width - 62);
@@ -1226,6 +1231,7 @@ function drawDebugOverlay() {
       `frame ${Math.round(lastFrameMs)}ms  worst ${Math.round(worstFrameMs)}ms`,
       `e ${entities.length}  p ${particles.length}  pop ${scorePopups.length}  caught ${caughtItems.length}`,
       `${width}x${height} dpr ${dpr.toFixed(2)}  ${mode}  ${(elapsed / 1000).toFixed(1)}s`,
+      `hook ${Math.round(hookY)} target ${Math.round(hookDepthTarget)} boat ${Math.round(boatX)}`,
     ];
     if (lastFrameError) lines.push(`err ${lastFrameError.slice(0, 44)}`);
     ctx.save();
@@ -1375,6 +1381,19 @@ function pointerToCanvasX(event) {
   if (!rect.width) return null;
   return clamp((event.clientX - rect.left) * (width / rect.width), 62, width - 62);
 }
+// The water column runs from the surface line to the floor of the canvas, and the hook can
+// travel from just under the surface to the deep lane. A finger's y is mapped onto that
+// column through the canvas box, so the hook lands under the finger whatever the page zoom.
+function pointerToCanvasY(event) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.height) return null;
+  return (event.clientY - rect.top) * (height / rect.height);
+}
+function depthFromPointerY(pointerY) {
+  const shallow = fishingDepth(), deep = deepFishingDepth();
+  const progress = clamp((pointerY - surfaceY) / Math.max(1, height - surfaceY), 0, 1);
+  return clamp(shallow + (deep - shallow) * progress, shallow, deep);
+}
 dragSurface.addEventListener('pointerdown', (event) => {
   if (mode !== 'playing') return;
   if (event.target.closest('button, a, input, textarea, select, .debug-panel, .topbar')) return;
@@ -1382,16 +1401,20 @@ dragSurface.addEventListener('pointerdown', (event) => {
   if (pointerX == null) return;
   dragPointerId = event.pointerId;
   dragTargetX = pointerX;
+  const pointerY = pointerToCanvasY(event);
+  if (pointerY != null) dragTargetDepth = depthFromPointerY(pointerY);
   if (dragSurface.setPointerCapture) dragSurface.setPointerCapture(event.pointerId);
 });
 dragSurface.addEventListener('pointermove', (event) => {
   if (dragPointerId !== event.pointerId) return;
   const pointerX = pointerToCanvasX(event);
   if (pointerX != null) dragTargetX = pointerX;
+  const pointerY = pointerToCanvasY(event);
+  if (pointerY != null) dragTargetDepth = depthFromPointerY(pointerY);
 });
 const endDrag = (event) => {
   if (dragPointerId !== event.pointerId) return;
-  dragPointerId = null; dragTargetX = null;
+  dragPointerId = null; dragTargetX = null; dragTargetDepth = null;
 };
 dragSurface.addEventListener('pointerup', endDrag);
 dragSurface.addEventListener('pointercancel', endDrag);

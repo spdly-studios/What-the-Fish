@@ -96,6 +96,8 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
   surfaceY = clamp(height * (height < 600 ? .23 : .235), 126, 190);
+  const topbar = document.querySelector('.topbar');
+  if (topbar) headerBottom = Math.max(0, topbar.getBoundingClientRect().bottom);
   rodBase = surfaceY - 18;
   boatX = clamp(boatX || width * .51, 62, width - 62);
   hookDepthTarget = hookDepthTarget || middleFishingDepth();
@@ -240,6 +242,82 @@ function drawSeafloor(t) {
   }
 }
 
+// Two little celebrations, both drawn entirely inside the figure's own transform so neither
+// can reach the hull, the line, the hook, the hitboxes or a catch in flight. A short hop now
+// and then after a good catch, and a dance the first time the score reaches a hundred.
+const HOP_MS = 460, DANCE_MS = 1900, DANCE_BEAT_MS = 360;
+const HOP_CHANCE = 1 / 7;
+let celebrateKind = null, celebrateStart = -1e9, danceDone = false, headerBottom = 40;
+
+function poseTrack(el, keys) {
+  if (el <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (el <= keys[i][0]) {
+      const [t0, v0] = keys[i - 1], [t1, v1] = keys[i];
+      const p = (el - t0) / Math.max(1, t1 - t0);
+      return v0 + (v1 - v0) * (p * p * (3 - 2 * p));
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+
+// Both poses are zero at their first and last frame, so an animation always ends exactly on
+// the idle pose, and every value is clamped so a limb can never overshoot.
+function celebrationPose(now) {
+  const el = now - celebrateStart;
+  if (!celebrateKind || el < 0) return null;
+  if (celebrateKind === 'hop') {
+    if (el > HOP_MS) { celebrateKind = null; return null; }
+    // A quick hop and back down. The lift is capped at 15px so his waist stays behind the
+    // hull: any higher and the hull stops cutting him and he reads as a floating torso.
+    const jump = clamp(poseTrack(el, [[0, 0], [70, 4], [180, -15], [300, -12], [400, 0], [460, 0]]), -15, 4);
+    const sy = poseTrack(el, [[0, 1], [70, .94], [180, 1.06], [300, 1.02], [400, 1], [430, .96], [460, 1]]);
+    const arm = clamp(poseTrack(el, [[0, 0], [70, -3], [180, 14], [300, 11], [400, 3], [460, 0]]), -6, 16);
+    return { jump, sx: 2 - sy, sy, rot: 0, armL: arm, armR: arm };
+  }
+  if (el > DANCE_MS) { celebrateKind = null; return null; }
+  // Three beats of a shuffle, eased in and faded out over the last 450ms.
+  const k = clamp(el / 140, 0, 1) * clamp(1 - (el - 1450) / 450, 0, 1);
+  const beat = (el - 120) / DANCE_BEAT_MS;
+  const wave = Math.sin(beat * Math.PI * 2), bounce = Math.abs(Math.sin(beat * Math.PI));
+  return {
+    jump: clamp(-8 * bounce * k, -8, 0),
+    sx: 1 + .035 * (1 - bounce) * k, sy: 1 - .035 * (1 - bounce) * k,
+    rot: clamp(.13 * wave * k, -.13, .13),
+    armL: clamp(32 * Math.max(0, wave) * k, 0, 32),
+    armR: clamp(32 * Math.max(0, -wave) * k, 0, 32),
+  };
+}
+
+function applyCelebrationPose(pose) {
+  // The squash and the sway pivot at the waist, so the hull keeps cutting him where it did.
+  ctx.translate(0, pose.jump);
+  ctx.translate(0, 6); ctx.scale(pose.sx, pose.sy); ctx.rotate(pose.rot); ctx.translate(0, -6);
+}
+
+function celebrating(now) {
+  if (!celebrateKind) return false;
+  return now - celebrateStart <= (celebrateKind === 'hop' ? HOP_MS : DANCE_MS);
+}
+
+// A hop is rolled for on a good catch: about one in seven. A roll that comes up while another
+// celebration is running, during the first seconds of a run or with another catch still in
+// flight is skipped, never queued.
+function maybeHop(now) {
+  if (celebrating(now)) return;
+  if (now - startTime < 4000) return;
+  if (caughtItems.length > 1) return;
+  if (Math.random() > HOP_CHANCE) return;
+  celebrateKind = 'hop'; celebrateStart = now;
+}
+
+// The dance is a once-a-run reward for reaching a hundred.
+function maybeDance(now) {
+  if (danceDone || score < 100) return;
+  danceDone = true;
+  celebrateKind = 'dance'; celebrateStart = now;
+}
+
 function drawBoat(t, dt) {
   const waterline = surfaceY - 16;
   bob = Math.sin(t * .00165) * 2.2;
@@ -257,7 +335,14 @@ function drawBoat(t, dt) {
   // The fisherman sits in the hull. His torso is drawn first and the hull is drawn over his
   // waist, so he reads as sitting in the boat rather than floating above it.
   ctx.save(); ctx.translate(x, y);
+  const pose = celebrationPose(t);
+  if (pose) {
+    // Keep the hop from carrying his antenna into the top bar on a short screen.
+    const room = clamp(((y - 88 * figureScale) - headerBottom - 4) / figureScale, 0, 15);
+    pose.jump = Math.max(pose.jump, -room);
+  }
   ctx.save(); ctx.scale(figureScale, figureScale);
+  if (pose) applyCelebrationPose(pose);
   const torsoTop = -42, torsoWaist = 8;
   ctx.beginPath();
   ctx.moveTo(-20, torsoTop);
@@ -284,18 +369,21 @@ function drawBoat(t, dt) {
   ctx.strokeStyle = 'rgba(255, 244, 210, .9)'; ctx.lineWidth = 1.4;
   for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(-30 + k * 18, -1, 3.2, 1.5, .2, 0, TAU); ctx.stroke(); }
   ctx.save(); ctx.scale(figureScale, figureScale);
+  if (pose) applyCelebrationPose(pose);
   // Arms come over the gunwale and rest on it. The right one stops well short of the point
-  // where the line leaves the boat, so nothing sits on top of the line.
+  // where the line leaves the boat, so nothing sits on top of the line. A celebration raises
+  // a hand by moving its end point, and the lift is clamped by the pose.
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 11;
-  ctx.beginPath(); ctx.moveTo(-18, -38); ctx.quadraticCurveTo(-28, -26, -26, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(18, -38); ctx.quadraticCurveTo(28, -26, 26, -11); ctx.stroke();
-  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 9.5;
-  ctx.beginPath(); ctx.moveTo(-18, -38); ctx.quadraticCurveTo(-28, -26, -26, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(18, -38); ctx.quadraticCurveTo(28, -26, 26, -11); ctx.stroke();
-  ctx.fillStyle = '#e8dfc4';
-  ctx.beginPath(); ctx.arc(-26, -10, 4.6, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(26, -10, 4.6, 0, TAU); ctx.fill();
+  for (const [sign, lift] of [[-1, pose ? pose.armL : 0], [1, pose ? pose.armR : 0]]) {
+    const shoulderX = 18 * sign, elbowX = 28 * sign, handX = 26 * sign;
+    const elbowY = -26 - lift * .55, handY = -11 - lift;
+    ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(shoulderX, -38); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
+    ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 9.5;
+    ctx.beginPath(); ctx.moveTo(shoulderX, -38); ctx.quadraticCurveTo(elbowX, elbowY, handX, handY); ctx.stroke();
+    ctx.fillStyle = '#e8dfc4';
+    ctx.beginPath(); ctx.arc(handX, handY + 1, 4.6, 0, TAU); ctx.fill();
+  }
   // A collar closes the neck between the jumper and the sticker face.
   roundedRect(-11, -44, 22, 8, 4); ctx.fillStyle = '#1d4f66'; ctx.fill();
 
@@ -629,6 +717,8 @@ function catchEntity(index) {
     playFishCatch();
   }
   syncHud();
+  if (e.type === 'plastic') maybeHop(now);
+  maybeDance(now);
   if (lives <= 0) finishGame(true);
 }
 
@@ -707,6 +797,7 @@ function beginGame() {
   handTargetX = .5; handTargetY = .5; previousPalm = null;
   filteredPalmX = null; filteredPalmY = null;
   caughtItems = [];
+  celebrateKind = null; celebrateStart = -1e9; danceDone = false;
   ui.intro.hidden = true; ui.end.hidden = true; ui.hud.hidden = false;
   ui.cameraPill.hidden = !cameraReady; ui.lives.classList.remove('down');
   syncHud(); playNoiseBurst(.22, .024, 520); playTone(500, .09, 'sine', .035); setTimeout(() => playTone(720, .12, 'sine', .03), 90);

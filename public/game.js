@@ -844,6 +844,7 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
 const CATCH_VOICE_FILES = [
   'catch-getdown.mp3', 'catch-paavamfull.mp3', 'catch-timeup.mp3', 'catch-hit.mp3',
   'catch-novthappa.mp3', 'catch-ayyoamma.mp3', 'catch-naaporen.mp3', 'catch-ennaprachina.mp3',
+  'catch-uda.mp3', 'catch-haichalo.mp3',
 ];
 const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {
   const clip = new Audio(src);
@@ -851,38 +852,37 @@ const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {
   clip.volume = .95;
   return clip;
 });
-let catchVoiceIndex = 0;
+let lastCatchVoiceIndex = -1;
 // A swipe that collects several faces is one catch event, not several: catches closer
 // together than this belong to the same event and share its single sound.
 const CATCH_EVENT_GAP_MS = 420;
-const CATCH_VOICE_TAIL_MS = 140;
-// The longest line in the rotation, used as the assumed length before a clip's metadata has
-// loaded, and as the base of the backlog cap so the long line can never be dropped.
-const CATCH_VOICE_LONGEST_MS = 2500;
-const CATCH_VOICE_QUEUE_LIMIT_MS = CATCH_VOICE_LONGEST_MS + CATCH_VOICE_TAIL_MS + 60;
 let catchEventAt = -Infinity;
-let catchVoiceBusyUntil = 0;
 // Two voice notes, alternating, so a run of quick catches does not sound like one clip looping.
+// A line plays only when nothing is speaking. A catch that lands while one is still running
+// is silent: it scores, it just does not stack, wait its turn or cut the line short.
+function catchVoiceBusy() {
+  return CATCH_VOICES.some((clip) => !clip.paused && !clip.ended);
+}
+
+// Random line each time, but never the same line twice in a row: if the pick lands on the
+// one that just played, step to one of the others.
+function pickCatchVoice() {
+  const count = CATCH_VOICES.length;
+  if (count === 1) { lastCatchVoiceIndex = 0; return CATCH_VOICES[0]; }
+  let index = Math.floor(Math.random() * count);
+  if (index === lastCatchVoiceIndex) index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count;
+  lastCatchVoiceIndex = index;
+  return CATCH_VOICES[index];
+}
+
 function playCatchVoice() {
-  if (!soundOn || !CATCH_VOICES.length) return;
-  const now = performance.now();
-  // Never start a line on top of one that is still speaking, and leave a small gap after it.
-  const startAt = Math.max(now, catchVoiceBusyUntil);
-  if (startAt - now > CATCH_VOICE_QUEUE_LIMIT_MS) return;
-  const clip = CATCH_VOICES[catchVoiceIndex];
-  catchVoiceIndex = (catchVoiceIndex + 1) % CATCH_VOICES.length;
-  // Before metadata arrives duration is NaN; assume the longest line so a slow first catch
-  // can never start a second clip on top of it.
-  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : CATCH_VOICE_LONGEST_MS;
-  catchVoiceBusyUntil = startAt + length + CATCH_VOICE_TAIL_MS;
-  const start = () => {
-    try {
-      clip.currentTime = 0;
-      const started = clip.play();
-      if (started && started.catch) started.catch(() => {});
-    } catch (error) { /* a blocked autoplay is not worth interrupting the game */ }
-  };
-  if (startAt - now < 30) start(); else setTimeout(start, Math.round(startAt - now));
+  if (!soundOn || !CATCH_VOICES.length || catchVoiceBusy()) return;
+  const clip = pickCatchVoice();
+  try {
+    clip.currentTime = 0;
+    const started = clip.play();
+    if (started && started.catch) started.catch(() => {});
+  } catch (error) { /* a blocked autoplay is not worth interrupting the game */ }
 }
 
 function playPlasticCatch(kind) {

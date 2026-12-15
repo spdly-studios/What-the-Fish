@@ -260,17 +260,17 @@ function drawBoat(t, dt) {
   ctx.save(); ctx.scale(figureScale, figureScale);
   const torsoTop = -35, torsoWaist = 7;
   ctx.beginPath();
-  ctx.moveTo(-13, torsoTop);
-  ctx.quadraticCurveTo(0, torsoTop - 6, 13, torsoTop);
-  ctx.quadraticCurveTo(17, torsoTop + 18, 15, torsoWaist);
-  ctx.lineTo(-15, torsoWaist);
-  ctx.quadraticCurveTo(-17, torsoTop + 18, -13, torsoTop);
+  ctx.moveTo(-17, torsoTop);
+  ctx.quadraticCurveTo(0, torsoTop - 7, 17, torsoTop);
+  ctx.quadraticCurveTo(22, torsoTop + 19, 20, torsoWaist);
+  ctx.lineTo(-20, torsoWaist);
+  ctx.quadraticCurveTo(-22, torsoTop + 19, -17, torsoTop);
   ctx.closePath();
   ctx.fillStyle = '#f4efdd'; ctx.fill();
   ctx.save(); ctx.clip();
   // A striped fisherman's jumper, in the same flat vector language as the boat.
   ctx.fillStyle = '#1d4f66';
-  for (let stripe = 0; stripe < 3; stripe++) ctx.fillRect(-22, torsoTop + 12 + stripe * 11, 44, 5);
+  for (let stripe = 0; stripe < 3; stripe++) ctx.fillRect(-24, torsoTop + 12 + stripe * 11, 48, 5);
   ctx.restore();
   ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
@@ -287,15 +287,15 @@ function drawBoat(t, dt) {
   // Arms come over the gunwale and rest on it. The right one stops well short of the point
   // where the line leaves the boat, so nothing sits on top of the line.
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 10;
-  ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(-20, -24, -19, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(12, -31); ctx.quadraticCurveTo(20, -24, 19, -11); ctx.stroke();
-  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 8.5;
-  ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(-20, -24, -19, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(12, -31); ctx.quadraticCurveTo(20, -24, 19, -11); ctx.stroke();
+  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 10.5;
+  ctx.beginPath(); ctx.moveTo(-15, -32); ctx.quadraticCurveTo(-24, -24, -23, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(15, -32); ctx.quadraticCurveTo(24, -24, 23, -11); ctx.stroke();
+  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(-15, -32); ctx.quadraticCurveTo(-24, -24, -23, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(15, -32); ctx.quadraticCurveTo(24, -24, 23, -11); ctx.stroke();
   ctx.fillStyle = '#e8dfc4';
-  ctx.beginPath(); ctx.arc(-19, -10, 4.2, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(19, -10, 4.2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(-23, -10, 4.4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(23, -10, 4.4, 0, TAU); ctx.fill();
   // A collar closes the neck between the jumper and the sticker face.
   roundedRect(-10, -33, 20, 8, 4); ctx.fillStyle = '#1d4f66'; ctx.fill();
 
@@ -634,8 +634,10 @@ function drawCaughtItems(t) {
     const caught = caughtItems[i];
     const p = clamp((t - caught.startedAt) / CATCH_FLIGHT_MS, 0, 1);
     const eased = p * p * (3 - 2 * p);
-    const boatTargetX = boatX + 10;
-    const deckY = surfaceY - 28;
+    // Land the catch on the deck beside the fisherman, not on him: a spinning sticker
+    // arriving at his head reads as the fisherman jumping about.
+    const boatTargetX = boatX + (caught.fromX < boatX ? -38 : 38);
+    const deckY = surfaceY - 24;
     const e = caught.entity;
     e.x = caught.fromX + (boatTargetX - caught.fromX) * eased + Math.sin(p * Math.PI) * caught.launchX;
     e.y = caught.fromY + (deckY - caught.fromY) * p - Math.sin(p * Math.PI) * caught.launchLift;

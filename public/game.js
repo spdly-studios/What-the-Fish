@@ -890,6 +890,7 @@ const CATCH_VOICE_FILES = [
   { file: 'catch-ayyoamma.mp3', weight: 1 },
   { file: 'catch-naaporen.mp3', weight: 1 },
   { file: 'catch-ennaprachina.mp3', weight: 1 },
+  { file: 'catch-logmeme.mp3', weight: 1 },
   { file: 'catch-uda.mp3', weight: 2 },
   { file: 'catch-haichalo.mp3', weight: 2 },
 ];

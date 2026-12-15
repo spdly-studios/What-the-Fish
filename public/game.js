@@ -30,6 +30,9 @@ const FISH_BEHAVIORS = ['cruiser', 'curious', 'curious', 'wanderer'];
 // Every collectible is a face cut from a photo. The plastic types survive only as
 // point values, so each type picks from its own set of faces.
 const FACE_SETS = { ring: [7, 8, 11], bag: [5, 6, 14], can: [3, 4, 13], bottle: [1, 2, 12], net: [9, 10] };
+// Stickers carry a baked drop shadow, so they are drawn a little larger to keep the head
+// the same size on screen as the unshadowed art was.
+const STICKER_PAD = 1.125;
 const FACE_IMAGES = {};
 for (let faceIndex = 1; faceIndex <= 14; faceIndex++) {
   const faceImage = new Image();
@@ -40,6 +43,7 @@ for (let faceIndex = 1; faceIndex <= 14; faceIndex++) {
 const CAPTAIN_IMAGE = new Image();
 CAPTAIN_IMAGE.decoding = 'async';
 CAPTAIN_IMAGE.src = 'captain.png';
+const TAG_WIDTHS = new Map();
 function pickFace(kind) {
   const set = FACE_SETS[kind] || FACE_SETS.bottle;
   return set[Math.floor(Math.random() * set.length)];
@@ -261,11 +265,8 @@ function drawBoat(t, dt) {
   ctx.beginPath(); ctx.arc(0, -57, 3.6, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
   // The captain wears the same sticker face as the collectibles.
   if (CAPTAIN_IMAGE.complete && CAPTAIN_IMAGE.naturalWidth) {
-    const captainHeight = 40, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 27, 44, .3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    const captainHeight = 45, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
     ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -48, captainWidth, captainHeight);
-    ctx.restore();
   } else {
     roundedRect(-18, -49, 36, 31, 9); ctx.fillStyle = '#e9f2dc'; ctx.fill();
     roundedRect(-14, -45, 28, 22, 7); ctx.fillStyle = '#103f58'; ctx.fill();
@@ -443,14 +444,13 @@ function drawPlastic(e, t) {
   ctx.save(); ctx.translate(e.x, e.y + Math.sin(t * .0017 + e.phase) * 3.2); ctx.rotate((e.catchRotation || 0) + Math.sin(t * .001 + e.phase) * (e.kind === 'net' ? .08 : .15)); ctx.scale(e.scale, e.scale);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // The face is the collectible: a die-cut sticker, white outline and all.
-  const faceSize = Math.max(26, (e.r || 28) * 2.35) / Math.max(.55, e.scale);
+  const faceSize = Math.max(26, (e.r || 28) * 2.35) * STICKER_PAD / Math.max(.55, e.scale);
   const faceImage = FACE_IMAGES[e.face];
   if (faceImage && faceImage.complete && faceImage.naturalWidth) {
+    // The drop shadow is baked into the sticker PNG. A shadowBlur on a drawImage is one of
+    // the most expensive things a phone canvas can do, and it grew with every sticker on screen.
     const faceW = faceSize * (faceImage.naturalWidth / faceImage.naturalHeight);
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 22, 36, .5)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
     ctx.drawImage(faceImage, -faceW / 2, -faceSize / 2, faceW, faceSize);
-    ctx.restore();
   } else {
     ctx.beginPath(); ctx.arc(0, 0, Math.max(12, (e.r || 28) / Math.max(.55, e.scale)), 0, TAU);
     ctx.fillStyle = 'rgba(8, 44, 64, .92)'; ctx.fill();
@@ -458,7 +458,8 @@ function drawPlastic(e, t) {
   }
   const tag = `+${e.points}`;
   ctx.font = '500 7px "DM Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const tagWidth = ctx.measureText(tag).width + 10;
+  let tagWidth = TAG_WIDTHS.get(tag);
+  if (tagWidth === undefined) { tagWidth = ctx.measureText(tag).width + 10; TAG_WIDTHS.set(tag, tagWidth); }
   const tagY = e.y + Math.max(22, haloRadius * .78) + 8;
   ctx.save(); ctx.globalAlpha = .9;
   roundedRect(e.x - tagWidth * .5, tagY - 7, tagWidth, 14, 4); ctx.fillStyle = 'rgba(3, 28, 44, .84)'; ctx.fill();
@@ -1208,6 +1209,7 @@ function scheduleHandFrame(now) {
     .catch((error) => handleHandWorkerError(error?.message || String(error), { name: error?.name, stage: 'capture_frame', stack: error?.stack }));
 }
 let frameErrorCount = 0;
+let slowFrameLogged = false;
 // A bad frame must not stop the loop: log it, put the transform back and keep drawing.
 function reportFrameError(error) {
   frameErrorCount += 1;
@@ -1218,7 +1220,14 @@ function paint(t) {
   const resized = resizePending ? (resizePending = false, resize()) : false;
   try {
     if (!lastFrame || resized) lastFrame = t;
-    const dt = Math.min(.04, Math.max(.001, (t - lastFrame) / 1000)); lastFrame = t;
+    const rawDt = (t - lastFrame) / 1000;
+    const dt = Math.min(.04, Math.max(.001, rawDt)); lastFrame = t;
+    if (rawDt > .35 && !slowFrameLogged) {
+      slowFrameLogged = true;
+      console.warn('[What the Fish!? slow frame]', Math.round(rawDt * 1000) + 'ms',
+        JSON.stringify({ entities: entities.length, particles: particles.length, popups: scorePopups.length,
+          caught: caughtItems.length, width, height, dpr, mode }));
+    }
     scheduleHandFrame(t);
     const shakeX = shake > 0 ? Math.sin(t * .13) * shake * 8 : 0;
     ctx.save(); ctx.translate(shakeX, 0);

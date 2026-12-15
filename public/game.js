@@ -246,7 +246,7 @@ function drawBoat(t, dt) {
   const x = boatX, y = waterline + bob;
   // On a short screen there is less room between the top bar and the water, so the whole
   // fisherman is scaled to fit that space instead of disappearing under the header.
-  const figureScale = clamp((y - 88) / 81, .55, 1);
+  const figureScale = clamp((y - 88) / 86, .55, 1);
   const targetSpeed = handActive ? 0 : (activeKeys.has('ArrowLeft') || activeKeys.has('a') || activeKeys.has('A') ? -1 : 0) + (activeKeys.has('ArrowRight') || activeKeys.has('d') || activeKeys.has('D') ? 1 : 0);
   boatX = clamp(boatX + targetSpeed * 360 * dt, 50, width - 50);
 
@@ -258,19 +258,19 @@ function drawBoat(t, dt) {
   // waist, so he reads as sitting in the boat rather than floating above it.
   ctx.save(); ctx.translate(x, y);
   ctx.save(); ctx.scale(figureScale, figureScale);
-  const torsoTop = -35, torsoWaist = 7;
+  const torsoTop = -42, torsoWaist = 8;
   ctx.beginPath();
-  ctx.moveTo(-17, torsoTop);
-  ctx.quadraticCurveTo(0, torsoTop - 7, 17, torsoTop);
-  ctx.quadraticCurveTo(22, torsoTop + 19, 20, torsoWaist);
-  ctx.lineTo(-20, torsoWaist);
-  ctx.quadraticCurveTo(-22, torsoTop + 19, -17, torsoTop);
+  ctx.moveTo(-20, torsoTop);
+  ctx.quadraticCurveTo(0, torsoTop - 8, 20, torsoTop);
+  ctx.quadraticCurveTo(25, torsoTop + 22, 23, torsoWaist);
+  ctx.lineTo(-23, torsoWaist);
+  ctx.quadraticCurveTo(-25, torsoTop + 22, -20, torsoTop);
   ctx.closePath();
   ctx.fillStyle = '#f4efdd'; ctx.fill();
   ctx.save(); ctx.clip();
   // A striped fisherman's jumper, in the same flat vector language as the boat.
   ctx.fillStyle = '#1d4f66';
-  for (let stripe = 0; stripe < 3; stripe++) ctx.fillRect(-24, torsoTop + 12 + stripe * 11, 48, 5);
+  for (let stripe = 0; stripe < 4; stripe++) ctx.fillRect(-27, torsoTop + 13 + stripe * 12, 54, 5.5);
   ctx.restore();
   ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.restore();
@@ -287,32 +287,32 @@ function drawBoat(t, dt) {
   // Arms come over the gunwale and rest on it. The right one stops well short of the point
   // where the line leaves the boat, so nothing sits on top of the line.
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 10.5;
-  ctx.beginPath(); ctx.moveTo(-15, -32); ctx.quadraticCurveTo(-24, -24, -23, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(15, -32); ctx.quadraticCurveTo(24, -24, 23, -11); ctx.stroke();
-  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 9;
-  ctx.beginPath(); ctx.moveTo(-15, -32); ctx.quadraticCurveTo(-24, -24, -23, -11); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(15, -32); ctx.quadraticCurveTo(24, -24, 23, -11); ctx.stroke();
+  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 11;
+  ctx.beginPath(); ctx.moveTo(-18, -38); ctx.quadraticCurveTo(-28, -26, -26, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(18, -38); ctx.quadraticCurveTo(28, -26, 26, -11); ctx.stroke();
+  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 9.5;
+  ctx.beginPath(); ctx.moveTo(-18, -38); ctx.quadraticCurveTo(-28, -26, -26, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(18, -38); ctx.quadraticCurveTo(28, -26, 26, -11); ctx.stroke();
   ctx.fillStyle = '#e8dfc4';
-  ctx.beginPath(); ctx.arc(-23, -10, 4.4, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.arc(23, -10, 4.4, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(-26, -10, 4.6, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(26, -10, 4.6, 0, TAU); ctx.fill();
   // A collar closes the neck between the jumper and the sticker face.
-  roundedRect(-10, -33, 20, 8, 4); ctx.fillStyle = '#1d4f66'; ctx.fill();
+  roundedRect(-11, -44, 22, 8, 4); ctx.fillStyle = '#1d4f66'; ctx.fill();
 
   // Antenna + head
-  ctx.beginPath(); ctx.moveTo(0, -74); ctx.lineTo(0, -78); ctx.strokeStyle = '#e6f4d4'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, -81, 3.6, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.moveTo(0, -80); ctx.lineTo(0, -83); ctx.strokeStyle = '#e6f4d4'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -85, 3.4, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
   // The captain wears the same sticker face as the collectibles.
   if (CAPTAIN_IMAGE.complete && CAPTAIN_IMAGE.naturalWidth) {
-    const captainHeight = 48, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
-    ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -26 - captainHeight, captainWidth, captainHeight);
+    const captainHeight = 40, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
+    ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -40 - captainHeight, captainWidth, captainHeight);
   } else {
-    roundedRect(-17, -74, 34, 48, 10); ctx.fillStyle = '#e9f2dc'; ctx.fill();
-    roundedRect(-13, -70, 26, 26, 7); ctx.fillStyle = '#103f58'; ctx.fill();
+    roundedRect(-15, -80, 30, 40, 9); ctx.fillStyle = '#e9f2dc'; ctx.fill();
+    roundedRect(-11, -76, 22, 22, 6); ctx.fillStyle = '#103f58'; ctx.fill();
     ctx.fillStyle = '#d5ff8e';
-    ctx.beginPath(); ctx.ellipse(-6.5, -60, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(6.5, -60, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -57, 4, .25, Math.PI - .25); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-5.5, -68, 2.1, 3.1, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5.5, -68, 2.1, 3.1, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -66, 3.4, .25, Math.PI - .25); ctx.stroke();
   }
   ctx.restore();
   ctx.restore();
@@ -600,7 +600,10 @@ function catchEntity(index) {
   caughtItems.push({
     entity: { ...e }, fromX: e.x, fromY: e.y, startedAt: now,
     baseRadius: e.r, baseScale: e.scale || 1,
-    launchLift: clamp((e.y + surfaceY - 28) * .5 - (surfaceY - 84), 100, 260),
+    // The catch comes up out of the water onto the deck beside him. Its arc is capped below
+    // the gunwale: a tall arc lifted a head-sized sticker up over the fisherman and read as
+    // him jumping, even though he never moves.
+    launchLift: clamp((e.y + surfaceY - 24) * .5 - (surfaceY - 34), 6, 26),
     launchX: launchDirection * random(20, 38), spin: Math.random() < .5 ? -1 : 1,
   });
   if (e.type === 'plastic') {
@@ -636,7 +639,7 @@ function drawCaughtItems(t) {
     const eased = p * p * (3 - 2 * p);
     // Land the catch on the deck beside the fisherman, not on him: a spinning sticker
     // arriving at his head reads as the fisherman jumping about.
-    const boatTargetX = boatX + (caught.fromX < boatX ? -38 : 38);
+    const boatTargetX = boatX + (caught.fromX < boatX ? -44 : 44);
     const deckY = surfaceY - 24;
     const e = caught.entity;
     e.x = caught.fromX + (boatTargetX - caught.fromX) * eased + Math.sin(p * Math.PI) * caught.launchX;

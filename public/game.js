@@ -837,7 +837,10 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
   source.start(ac.currentTime, offset, duration); source.stop(ac.currentTime + duration + .01);
 }
 
-const CATCH_VOICES = ['catch-1.mp3', 'catch-2.mp3'].map((src) => {
+// The catch voice lines, in the order they rotate. This list is the only place to change
+// when the lines are replaced: add or remove a file here and the rotation follows.
+const CATCH_VOICE_FILES = ['catch-getdown.mp3', 'catch-paavam.mp3', 'catch-timeup.mp3', 'catch-hit.mp3'];
+const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {
   const clip = new Audio(src);
   clip.preload = 'auto';
   clip.volume = .95;
@@ -860,7 +863,10 @@ function playCatchVoice() {
   if (startAt - now > CATCH_VOICE_QUEUE_LIMIT_MS) return;
   const clip = CATCH_VOICES[catchVoiceIndex];
   catchVoiceIndex = (catchVoiceIndex + 1) % CATCH_VOICES.length;
-  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : 1100;
+  // Before metadata arrives duration is NaN; assume the longest line so a slow first catch
+  // can never start a second clip on top of it.
+  const longestKnown = 2100;
+  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : longestKnown;
   catchVoiceBusyUntil = startAt + length + CATCH_VOICE_TAIL_MS;
   const start = () => {
     try {

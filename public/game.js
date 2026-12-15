@@ -1,5 +1,5 @@
 const canvas = document.querySelector('#ocean');
-const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+const ctx = canvas.getContext('2d', { alpha: false });
 const $ = (selector) => document.querySelector(selector);
 
 const ui = {
@@ -69,23 +69,26 @@ let handSearchStartedAt = 0, lastTrackingHeartbeatAt = 0, lastHandErrorLogAt = 0
 let lastInferenceMs = null, lastHandConfidence = null, lastHandLossLogAt = 0, lastHookSfxAt = 0, lastFishSfxAt = 0;
 const CATCH_FLIGHT_MS = 900;
 
-// A phone fires resize every time the address bar slides. The work is deferred to the
-// next frame and skipped when the size has not actually changed, and the canvas is only
-// reallocated at the top of the frame that redraws it, so no cleared (black) frame shows.
+// CSS owns the canvas box (inset 0, 100% by 100%). The backing store follows that box, so
+// the bitmap and the box can never disagree and nothing is ever drawn at a stale scale.
+// A change is applied at the top of the frame that redraws it: the whole bitmap is cleared
+// and refilled first, so no pixel from the previous size can survive.
 let resizePending = false;
 function scheduleResize() { resizePending = true; }
 function resize() {
-  const nextWidth = window.innerWidth;
-  const nextHeight = window.innerHeight;
+  const nextWidth = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+  const nextHeight = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
   const nextDpr = Math.min(window.devicePixelRatio || 1, lowPowerDevice ? 1.12 : 1.35);
-  if (nextWidth === width && nextHeight === height && nextDpr === dpr) return;
+  if (nextWidth === width && nextHeight === height && nextDpr === dpr) return false;
   width = nextWidth;
   height = nextHeight;
   dpr = nextDpr;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#073754';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = true;
   surfaceY = clamp(height * (height < 600 ? .23 : .235), 126, 190);
@@ -94,6 +97,7 @@ function resize() {
   hookDepthTarget = hookDepthTarget || middleFishingDepth();
   hookY = hookY || hookDepthTarget;
   seedBubbles();
+  return true;
 }
 
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
@@ -1211,9 +1215,9 @@ function reportFrameError(error) {
   console.error('[What the Fish!? frame]', error?.message || String(error), error?.stack || '');
 }
 function paint(t) {
-  if (resizePending) { resizePending = false; resize(); }
+  const resized = resizePending ? (resizePending = false, resize()) : false;
   try {
-    if (!lastFrame) lastFrame = t;
+    if (!lastFrame || resized) lastFrame = t;
     const dt = Math.min(.04, Math.max(.001, (t - lastFrame) / 1000)); lastFrame = t;
     scheduleHandFrame(t);
     const shakeX = shake > 0 ? Math.sin(t * .13) * shake * 8 : 0;
@@ -1261,16 +1265,26 @@ ui.sound.setAttribute('aria-label', 'Turn sound on');
 ui.sound.title = 'Turn sound on';
 // Thumb control: drag anywhere on the play area to steer the fisherman.
 const dragSurface = document.querySelector('.game-shell') || canvas;
+// A pointer is in viewport pixels; the boat is in canvas pixels. Map through the canvas
+// box so a canvas that is not at the viewport origin, or a zoomed page, still lines up.
+function pointerToCanvasX(event) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width) return null;
+  return clamp((event.clientX - rect.left) * (width / rect.width), 62, width - 62);
+}
 dragSurface.addEventListener('pointerdown', (event) => {
   if (mode !== 'playing') return;
   if (event.target.closest('button, a, input, textarea, select, .debug-panel, .topbar')) return;
+  const pointerX = pointerToCanvasX(event);
+  if (pointerX == null) return;
   dragPointerId = event.pointerId;
-  dragTargetX = event.clientX;
+  dragTargetX = pointerX;
   if (dragSurface.setPointerCapture) dragSurface.setPointerCapture(event.pointerId);
 });
 dragSurface.addEventListener('pointermove', (event) => {
   if (dragPointerId !== event.pointerId) return;
-  dragTargetX = event.clientX;
+  const pointerX = pointerToCanvasX(event);
+  if (pointerX != null) dragTargetX = pointerX;
 });
 const endDrag = (event) => {
   if (dragPointerId !== event.pointerId) return;
@@ -1281,6 +1295,7 @@ dragSurface.addEventListener('pointercancel', endDrag);
 dragSurface.addEventListener('pointerleave', endDrag);
 window.addEventListener('resize', scheduleResize, { passive: true });
 window.addEventListener('orientationchange', scheduleResize, { passive: true });
+if ('ResizeObserver' in window) new ResizeObserver(scheduleResize).observe(canvas);
 window.addEventListener('keydown', (event) => {
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'a', 'A', 'd', 'D', 'w', 'W', 's', 'S'].includes(event.key)) activeKeys.add(event.key);

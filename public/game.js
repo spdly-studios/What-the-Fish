@@ -1210,7 +1210,33 @@ function scheduleHandFrame(now) {
 }
 let frameErrorCount = 0;
 let slowFrameLogged = false;
+// ?debug=1 puts the frame timing on the canvas itself, so a phone that freezes still shows
+// the numbers from its last frame: the overlay is part of the picture, not a DOM element.
+const DEBUG_OVERLAY = new URLSearchParams(location.search).get('debug') === '1';
+let worstFrameMs = 0, lastFrameMs = 0, lastFrameError = '';
 // A bad frame must not stop the loop: log it, put the transform back and keep drawing.
+function drawDebugOverlay() {
+  try {
+    const lines = [
+      `frame ${Math.round(lastFrameMs)}ms  worst ${Math.round(worstFrameMs)}ms`,
+      `e ${entities.length}  p ${particles.length}  pop ${scorePopups.length}  caught ${caughtItems.length}`,
+      `${width}x${height} dpr ${dpr.toFixed(2)}  ${mode}  ${(elapsed / 1000).toFixed(1)}s`,
+    ];
+    if (lastFrameError) lines.push(`err ${lastFrameError.slice(0, 44)}`);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    let widest = 0;
+    for (const line of lines) widest = Math.max(widest, ctx.measureText(line).width);
+    const pad = 6, lineHeight = 13, x = 8, y = 94;
+    ctx.fillStyle = 'rgba(2, 22, 34, .88)';
+    ctx.fillRect(x, y, widest + pad * 2, lines.length * lineHeight + pad);
+    ctx.fillStyle = '#c8ff78';
+    lines.forEach((line, i) => ctx.fillText(line, x + pad, y + pad - 1 + i * lineHeight));
+    ctx.restore();
+  } catch (error) { /* the overlay must never be the thing that breaks a frame */ }
+}
 function reportFrameError(error) {
   frameErrorCount += 1;
   if (frameErrorCount > 5) return;
@@ -1222,6 +1248,8 @@ function paint(t) {
     if (!lastFrame || resized) lastFrame = t;
     const rawDt = (t - lastFrame) / 1000;
     const dt = Math.min(.04, Math.max(.001, rawDt)); lastFrame = t;
+    lastFrameMs = rawDt * 1000;
+    if (lastFrameMs > worstFrameMs) worstFrameMs = lastFrameMs;
     if (rawDt > .35 && !slowFrameLogged) {
       slowFrameLogged = true;
       console.warn('[What the Fish!? slow frame]', Math.round(rawDt * 1000) + 'ms',
@@ -1244,8 +1272,10 @@ function paint(t) {
     ctx.restore();
   } catch (error) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lastFrameError = error?.message || String(error);
     reportFrameError(error);
   }
+  if (DEBUG_OVERLAY) drawDebugOverlay();
   requestAnimationFrame(paint);
 }
 

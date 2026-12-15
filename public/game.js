@@ -1075,7 +1075,7 @@ async function enableCamera() {
     ui.cameraStatus.textContent = permission
       ? 'Camera permission was blocked. Allow it in browser settings, or use arrow/WASD keys. Open DEBUG for details.'
       : 'Camera/hand tracker setup failed. Open DEBUG to copy details, or use arrow/WASD keys.';
-    ui.controlHint.textContent = 'Arrows or A/D steer; ↑/↓ or W/S control hook depth.';
+    ui.controlHint.textContent = 'Drag anywhere to steer the hook; the arrow keys and W/S work too.';
   }
 }
 

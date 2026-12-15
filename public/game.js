@@ -244,6 +244,9 @@ function drawBoat(t, dt) {
   const waterline = surfaceY - 16;
   bob = Math.sin(t * .00165) * 2.2;
   const x = boatX, y = waterline + bob;
+  // On a short screen there is less room between the top bar and the water, so the whole
+  // fisherman is scaled to fit that space instead of disappearing under the header.
+  const figureScale = clamp((y - 88) / 81, .55, 1);
   const targetSpeed = handActive ? 0 : (activeKeys.has('ArrowLeft') || activeKeys.has('a') || activeKeys.has('A') ? -1 : 0) + (activeKeys.has('ArrowRight') || activeKeys.has('d') || activeKeys.has('D') ? 1 : 0);
   boatX = clamp(boatX + targetSpeed * 360 * dt, 50, width - 50);
 
@@ -251,8 +254,28 @@ function drawBoat(t, dt) {
   ctx.fillStyle = 'rgba(205, 255, 230, .13)'; ctx.beginPath(); ctx.ellipse(x, waterline + 5, 73, 4 + Math.sin(t * .002) * 1, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = 'rgba(134, 239, 216, .28)'; ctx.beginPath(); ctx.ellipse(x, waterline + 6, 40, 2, 0, 0, TAU); ctx.fill();
 
-  // Captain Buoy: a friendly two-eye bot riding a bright little cleanup skiff.
+  // The fisherman sits in the hull. His torso is drawn first and the hull is drawn over his
+  // waist, so he reads as sitting in the boat rather than floating above it.
   ctx.save(); ctx.translate(x, y);
+  ctx.save(); ctx.scale(figureScale, figureScale);
+  const torsoTop = -35, torsoWaist = 7;
+  ctx.beginPath();
+  ctx.moveTo(-13, torsoTop);
+  ctx.quadraticCurveTo(0, torsoTop - 6, 13, torsoTop);
+  ctx.quadraticCurveTo(17, torsoTop + 18, 15, torsoWaist);
+  ctx.lineTo(-15, torsoWaist);
+  ctx.quadraticCurveTo(-17, torsoTop + 18, -13, torsoTop);
+  ctx.closePath();
+  ctx.fillStyle = '#f4efdd'; ctx.fill();
+  ctx.save(); ctx.clip();
+  // A striped fisherman's jumper, in the same flat vector language as the boat.
+  ctx.fillStyle = '#1d4f66';
+  for (let stripe = 0; stripe < 3; stripe++) ctx.fillRect(-22, torsoTop + 12 + stripe * 11, 44, 5);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  // Captain Buoy: a friendly two-eye bot riding a bright little cleanup skiff.
   ctx.shadowColor = 'rgba(0, 27, 44, .23)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
   ctx.beginPath(); ctx.moveTo(-52, -8); ctx.quadraticCurveTo(-47, 9, -27, 11); ctx.lineTo(31, 11); ctx.quadraticCurveTo(47, 8, 54, -7); ctx.closePath();
   ctx.fillStyle = '#ff9c68'; ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
@@ -260,24 +283,38 @@ function drawBoat(t, dt) {
   ctx.fillStyle = '#ffcc76'; ctx.fill();
   ctx.strokeStyle = 'rgba(255, 244, 210, .9)'; ctx.lineWidth = 1.4;
   for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(-30 + k * 18, -1, 3.2, 1.5, .2, 0, TAU); ctx.stroke(); }
+  ctx.save(); ctx.scale(figureScale, figureScale);
+  // Arms come over the gunwale and rest on it. The right one stops well short of the point
+  // where the line leaves the boat, so nothing sits on top of the line.
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(9, 46, 62, .16)'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(-20, -24, -19, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12, -31); ctx.quadraticCurveTo(20, -24, 19, -11); ctx.stroke();
+  ctx.strokeStyle = '#f4efdd'; ctx.lineWidth = 8.5;
+  ctx.beginPath(); ctx.moveTo(-12, -31); ctx.quadraticCurveTo(-20, -24, -19, -11); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12, -31); ctx.quadraticCurveTo(20, -24, 19, -11); ctx.stroke();
+  ctx.fillStyle = '#e8dfc4';
+  ctx.beginPath(); ctx.arc(-19, -10, 4.2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(19, -10, 4.2, 0, TAU); ctx.fill();
+  // A collar closes the neck between the jumper and the sticker face.
+  roundedRect(-10, -33, 20, 8, 4); ctx.fillStyle = '#1d4f66'; ctx.fill();
+
   // Antenna + head
-  ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(0, -54); ctx.strokeStyle = '#e6f4d4'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, -57, 3.6, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.moveTo(0, -74); ctx.lineTo(0, -78); ctx.strokeStyle = '#e6f4d4'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -81, 3.6, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
   // The captain wears the same sticker face as the collectibles.
   if (CAPTAIN_IMAGE.complete && CAPTAIN_IMAGE.naturalWidth) {
-    const captainHeight = 45, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
-    ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -48, captainWidth, captainHeight);
+    const captainHeight = 48, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
+    ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -26 - captainHeight, captainWidth, captainHeight);
   } else {
-    roundedRect(-18, -49, 36, 31, 9); ctx.fillStyle = '#e9f2dc'; ctx.fill();
-    roundedRect(-14, -45, 28, 22, 7); ctx.fillStyle = '#103f58'; ctx.fill();
+    roundedRect(-17, -74, 34, 48, 10); ctx.fillStyle = '#e9f2dc'; ctx.fill();
+    roundedRect(-13, -70, 26, 26, 7); ctx.fillStyle = '#103f58'; ctx.fill();
     ctx.fillStyle = '#d5ff8e';
-    ctx.beginPath(); ctx.ellipse(-7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -33, 4, .25, Math.PI - .25); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-6.5, -60, 2.4, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(6.5, -60, 2.4, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -57, 4, .25, Math.PI - .25); ctx.stroke();
   }
-  // Tiny blue side fins and bollard
-  roundedRect(-24, -36, 6, 13, 3); ctx.fillStyle = '#83d8ce'; ctx.fill();
-  roundedRect(18, -36, 6, 13, 3); ctx.fill();
+  ctx.restore();
   ctx.restore();
 
   rodBase = y + 9;

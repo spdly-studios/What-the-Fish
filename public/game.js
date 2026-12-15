@@ -839,7 +839,12 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
 
 // The catch voice lines, in the order they rotate. This list is the only place to change
 // when the lines are replaced: add or remove a file here and the rotation follows.
-const CATCH_VOICE_FILES = ['catch-getdown.mp3', 'catch-paavam.mp3', 'catch-timeup.mp3', 'catch-hit.mp3'];
+// catch-naaporen.mp3 is the one line not confirmed by a transcript: it came back in
+// Devanagari, so the evidence for it is the source page's title and its Tamil tag.
+const CATCH_VOICE_FILES = [
+  'catch-getdown.mp3', 'catch-paavam.mp3', 'catch-timeup.mp3', 'catch-hit.mp3',
+  'catch-novthappa.mp3', 'catch-ayyoamma.mp3', 'catch-naaporen.mp3', 'catch-ennaprachina.mp3',
+];
 const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {
   const clip = new Audio(src);
   clip.preload = 'auto';
@@ -851,7 +856,10 @@ let catchVoiceIndex = 0;
 // together than this belong to the same event and share its single sound.
 const CATCH_EVENT_GAP_MS = 420;
 const CATCH_VOICE_TAIL_MS = 140;
-const CATCH_VOICE_QUEUE_LIMIT_MS = 2200;
+// The longest line in the rotation, used as the assumed length before a clip's metadata has
+// loaded, and as the base of the backlog cap so the long line can never be dropped.
+const CATCH_VOICE_LONGEST_MS = 2500;
+const CATCH_VOICE_QUEUE_LIMIT_MS = CATCH_VOICE_LONGEST_MS + CATCH_VOICE_TAIL_MS + 60;
 let catchEventAt = -Infinity;
 let catchVoiceBusyUntil = 0;
 // Two voice notes, alternating, so a run of quick catches does not sound like one clip looping.
@@ -865,8 +873,7 @@ function playCatchVoice() {
   catchVoiceIndex = (catchVoiceIndex + 1) % CATCH_VOICES.length;
   // Before metadata arrives duration is NaN; assume the longest line so a slow first catch
   // can never start a second clip on top of it.
-  const longestKnown = 2100;
-  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : longestKnown;
+  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : CATCH_VOICE_LONGEST_MS;
   catchVoiceBusyUntil = startAt + length + CATCH_VOICE_TAIL_MS;
   const start = () => {
     try {

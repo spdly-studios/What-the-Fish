@@ -837,17 +837,25 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
   source.start(ac.currentTime, offset, duration); source.stop(ac.currentTime + duration + .01);
 }
 
-// The catch voice lines, in the order they rotate. This list is the only place to change
-// when the lines are replaced: add or remove a file here and the rotation follows.
+// The catch voice lines. `weight` is how often a line comes up against the others: his own
+// two recordings are weighted 4 so they land about half the time between them, a quarter each. This list
+// is the only place to change either the files or the odds.
 // catch-naaporen.mp3 is the one line not confirmed by a transcript: it came back in
 // Devanagari, so the evidence for it is the source page's title and its Tamil tag.
 const CATCH_VOICE_FILES = [
-  'catch-getdown.mp3', 'catch-paavamfull.mp3', 'catch-timeup.mp3', 'catch-hit.mp3',
-  'catch-novthappa.mp3', 'catch-ayyoamma.mp3', 'catch-naaporen.mp3', 'catch-ennaprachina.mp3',
-  'catch-uda.mp3', 'catch-haichalo.mp3',
+  { file: 'catch-getdown.mp3', weight: 1 },
+  { file: 'catch-paavamfull.mp3', weight: 1 },
+  { file: 'catch-timeup.mp3', weight: 1 },
+  { file: 'catch-hit.mp3', weight: 1 },
+  { file: 'catch-novthappa.mp3', weight: 1 },
+  { file: 'catch-ayyoamma.mp3', weight: 1 },
+  { file: 'catch-naaporen.mp3', weight: 1 },
+  { file: 'catch-ennaprachina.mp3', weight: 1 },
+  { file: 'catch-uda.mp3', weight: 4 },
+  { file: 'catch-haichalo.mp3', weight: 4 },
 ];
-const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {
-  const clip = new Audio(src);
+const CATCH_VOICES = CATCH_VOICE_FILES.map(({ file }) => {
+  const clip = new Audio(file);
   clip.preload = 'auto';
   clip.volume = .95;
   return clip;
@@ -864,15 +872,23 @@ function catchVoiceBusy() {
   return CATCH_VOICES.some((clip) => !clip.paused && !clip.ended);
 }
 
-// Random line each time, but never the same line twice in a row: if the pick lands on the
-// one that just played, step to one of the others.
+// Weighted random line each time, and never the same line twice in a row: the line that just
+// played is left out of the draw entirely, so the odds renormalise over the rest.
 function pickCatchVoice() {
   const count = CATCH_VOICES.length;
   if (count === 1) { lastCatchVoiceIndex = 0; return CATCH_VOICES[0]; }
-  let index = Math.floor(Math.random() * count);
-  if (index === lastCatchVoiceIndex) index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count;
-  lastCatchVoiceIndex = index;
-  return CATCH_VOICES[index];
+  let total = 0;
+  for (let i = 0; i < count; i++) if (i !== lastCatchVoiceIndex) total += CATCH_VOICE_FILES[i].weight;
+  let roll = Math.random() * total;
+  let chosen = -1;
+  for (let i = 0; i < count; i++) {
+    if (i === lastCatchVoiceIndex) continue;
+    roll -= CATCH_VOICE_FILES[i].weight;
+    if (roll < 0) { chosen = i; break; }
+  }
+  if (chosen < 0) chosen = lastCatchVoiceIndex === 0 ? 1 : 0;
+  lastCatchVoiceIndex = chosen;
+  return CATCH_VOICES[chosen];
 }
 
 function playCatchVoice() {

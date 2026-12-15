@@ -29,9 +29,9 @@ const PLASTICS = [
 const FISH_BEHAVIORS = ['cruiser', 'curious', 'curious', 'wanderer'];
 // Every collectible is a face cut from a photo. The plastic types survive only as
 // point values, so each type picks from its own set of faces.
-const FACE_SETS = { ring: [7, 8, 11], bag: [5, 6], can: [3, 4], bottle: [1, 2, 12], net: [9, 10] };
+const FACE_SETS = { ring: [7, 8, 11], bag: [5, 6], can: [3, 4, 13], bottle: [1, 2, 12], net: [9, 10] };
 const FACE_IMAGES = {};
-for (let faceIndex = 1; faceIndex <= 12; faceIndex++) {
+for (let faceIndex = 1; faceIndex <= 13; faceIndex++) {
   const faceImage = new Image();
   faceImage.decoding = 'async';
   faceImage.src = `face-${faceIndex}.png`;

@@ -838,7 +838,7 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
 }
 
 // The catch voice lines. `weight` is how often a line comes up against the others: his own
-// two recordings are weighted 4 so they land about half the time between them, a quarter each. This list
+// two recordings are weighted 2, twice as likely as each of the rest. This list
 // is the only place to change either the files or the odds.
 // catch-naaporen.mp3 is the one line not confirmed by a transcript: it came back in
 // Devanagari, so the evidence for it is the source page's title and its Tamil tag.
@@ -851,8 +851,8 @@ const CATCH_VOICE_FILES = [
   { file: 'catch-ayyoamma.mp3', weight: 1 },
   { file: 'catch-naaporen.mp3', weight: 1 },
   { file: 'catch-ennaprachina.mp3', weight: 1 },
-  { file: 'catch-uda.mp3', weight: 4 },
-  { file: 'catch-haichalo.mp3', weight: 4 },
+  { file: 'catch-uda.mp3', weight: 2 },
+  { file: 'catch-haichalo.mp3', weight: 2 },
 ];
 const CATCH_VOICES = CATCH_VOICE_FILES.map(({ file }) => {
   const clip = new Audio(file);

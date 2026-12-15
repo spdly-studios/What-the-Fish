@@ -842,7 +842,7 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
 // catch-naaporen.mp3 is the one line not confirmed by a transcript: it came back in
 // Devanagari, so the evidence for it is the source page's title and its Tamil tag.
 const CATCH_VOICE_FILES = [
-  'catch-getdown.mp3', 'catch-paavam.mp3', 'catch-timeup.mp3', 'catch-hit.mp3',
+  'catch-getdown.mp3', 'catch-paavamfull.mp3', 'catch-timeup.mp3', 'catch-hit.mp3',
   'catch-novthappa.mp3', 'catch-ayyoamma.mp3', 'catch-naaporen.mp3', 'catch-ennaprachina.mp3',
 ];
 const CATCH_VOICES = CATCH_VOICE_FILES.map((src) => {

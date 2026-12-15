@@ -27,7 +27,23 @@ const PLASTICS = [
   { kind: 'net', label: 'A lost fishing net', points: 70, color: '#dfa8ff', weight: 0.05 },
 ];
 const FISH_BEHAVIORS = ['cruiser', 'curious', 'curious', 'wanderer'];
-const PLASTIC_NAMES = { bottle: 'BOTTLE', can: 'CAN', bag: 'BAG', ring: 'RING', net: 'NET' };
+// Every collectible is a face cut from a photo. The plastic types survive only as
+// point values, so each type picks from its own set of faces.
+const FACE_SETS = { ring: [7, 8, 11], bag: [5, 6], can: [3, 4], bottle: [1, 2, 12], net: [9, 10] };
+const FACE_IMAGES = {};
+for (let faceIndex = 1; faceIndex <= 12; faceIndex++) {
+  const faceImage = new Image();
+  faceImage.decoding = 'async';
+  faceImage.src = `face-${faceIndex}.png`;
+  FACE_IMAGES[faceIndex] = faceImage;
+}
+const CAPTAIN_IMAGE = new Image();
+CAPTAIN_IMAGE.decoding = 'async';
+CAPTAIN_IMAGE.src = 'captain.png';
+function pickFace(kind) {
+  const set = FACE_SETS[kind] || FACE_SETS.bottle;
+  return set[Math.floor(Math.random() * set.length)];
+}
 const GAME_LENGTH = 60_000;
 const TAU = Math.PI * 2;
 const lowPowerDevice = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
@@ -36,6 +52,7 @@ let width = 0, height = 0, dpr = 1, surfaceY = 166, boatX = 0, hookY = 0, rodBas
 let mode = 'intro', lastFrame = 0, elapsed = 0, score = 0, lives = 3, plasticCount = 0, fishCount = 0;
 let startTime = 0, lastSpawn = 0, spawnIn = .7, bob = 0, toastTimer = 0, shake = 0, soundOn = false;
 let hookDepthTarget = 0, lastHandDetectedAt = 0, lastHandDiagnosticAt = 0;
+let dragTargetX = null, dragPointerId = null;
 let entities = [], particles = [], scorePopups = [], caughtItems = [], ambientBubbles = [];
 let mediaStream = null, handWorker = null, trackerLoading = false, cameraReady = false;
 let trackerDelegate = 'pending';
@@ -230,12 +247,21 @@ function drawBoat(t, dt) {
   // Antenna + head
   ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(0, -54); ctx.strokeStyle = '#e6f4d4'; ctx.lineWidth = 2; ctx.stroke();
   ctx.beginPath(); ctx.arc(0, -57, 3.6, 0, TAU); ctx.fillStyle = '#c8ff78'; ctx.shadowColor = 'rgba(200,255,120,.4)'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
-  roundedRect(-18, -49, 36, 31, 9); ctx.fillStyle = '#e9f2dc'; ctx.fill();
-  roundedRect(-14, -45, 28, 22, 7); ctx.fillStyle = '#103f58'; ctx.fill();
-  ctx.fillStyle = '#d5ff8e';
-  ctx.beginPath(); ctx.ellipse(-7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -33, 4, .25, Math.PI - .25); ctx.stroke();
+  // The captain wears the same sticker face as the collectibles.
+  if (CAPTAIN_IMAGE.complete && CAPTAIN_IMAGE.naturalWidth) {
+    const captainHeight = 40, captainWidth = captainHeight * (CAPTAIN_IMAGE.naturalWidth / CAPTAIN_IMAGE.naturalHeight);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 27, 44, .3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.drawImage(CAPTAIN_IMAGE, -captainWidth / 2, -48, captainWidth, captainHeight);
+    ctx.restore();
+  } else {
+    roundedRect(-18, -49, 36, 31, 9); ctx.fillStyle = '#e9f2dc'; ctx.fill();
+    roundedRect(-14, -45, 28, 22, 7); ctx.fillStyle = '#103f58'; ctx.fill();
+    ctx.fillStyle = '#d5ff8e';
+    ctx.beginPath(); ctx.ellipse(-7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(7, -35, 2.4, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#d5ff8e'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(0, -33, 4, .25, Math.PI - .25); ctx.stroke();
+  }
   // Tiny blue side fins and bollard
   roundedRect(-24, -36, 6, 13, 3); ctx.fillStyle = '#83d8ce'; ctx.fill();
   roundedRect(18, -36, 6, 13, 3); ctx.fill();
@@ -295,6 +321,7 @@ function spawnEntity() {
     const behavior = FISH_BEHAVIORS[Math.floor(Math.random() * FISH_BEHAVIORS.length)];
     entities.push({
       type: plastic ? 'plastic' : shark ? 'shark' : 'fish', kind: item?.kind, label: item?.label, points: item?.points,
+      face: plastic ? pickFace(item?.kind) : 0,
       x: startX - direction * member * 34, y: baseY + random(-5, 5), baseY,
       r: radius, direction, speed: plastic ? random(20, 43) : shark ? random(112, 148) : random(48, 58), behavior: shark ? 'shark' : behavior,
       species: plastic ? 0 : Math.floor(Math.random() * 4), tailRate: random(.85, 1.55),
@@ -403,37 +430,21 @@ function drawPlastic(e, t) {
     ctx.beginPath(); ctx.ellipse(e.x, e.y, haloRadius, haloRadius * .72, 0, 0, TAU); ctx.stroke(); ctx.restore();
   ctx.save(); ctx.translate(e.x, e.y + Math.sin(t * .0017 + e.phase) * 3.2); ctx.rotate((e.catchRotation || 0) + Math.sin(t * .001 + e.phase) * (e.kind === 'net' ? .08 : .15)); ctx.scale(e.scale, e.scale);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (e.kind === 'bottle') {
-    ctx.save(); ctx.shadowColor = e.color; ctx.shadowBlur = 5;
-    roundedRect(-5.5, -10, 11, 20, 4); ctx.fillStyle = 'rgba(161,224,255,.34)'; ctx.fill(); ctx.strokeStyle = 'rgba(222,249,255,.98)'; ctx.lineWidth = 1.35; ctx.stroke(); ctx.restore();
-    ctx.fillStyle = e.color; roundedRect(-3.3, -15, 6.6, 6, 2); ctx.fill();
-    ctx.fillStyle = 'rgba(208,248,236,.78)'; roundedRect(-5.2, -1.5, 10.4, 5.2, 1.5); ctx.fill();
-    ctx.fillStyle = 'rgba(8,58,76,.72)'; ctx.font = 'bold 4px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('PET', 0, 1);
-    ctx.beginPath(); ctx.ellipse(0, 0, 6.5, 3, 0, 0, TAU); ctx.strokeStyle = 'rgba(204,247,235,.38)'; ctx.stroke();
-  } else if (e.kind === 'can') {
-    roundedRect(-6.5, -9, 13, 18, 3); ctx.fillStyle = '#368bab'; ctx.fill(); ctx.strokeStyle = 'rgba(225,252,243,.96)'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.fillStyle = '#c3e8d7'; roundedRect(-5.8, -9, 11.6, 2.2, 1); ctx.fill(); roundedRect(-5.8, 6.9, 11.6, 2.2, 1); ctx.fill();
-    ctx.fillStyle = '#b6edbe'; roundedRect(-5.9, -3.5, 11.8, 6, 1); ctx.fill();
-    ctx.fillStyle = '#167391'; ctx.font = 'bold 5px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('POP', 0, -.5);
-    ctx.beginPath(); ctx.ellipse(0, -4, 3.5, 1.5, 0, 0, TAU); ctx.strokeStyle = 'rgba(236,252,224,.8)'; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,227,.52)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-2, -1); ctx.quadraticCurveTo(3, 0, -1, 3); ctx.stroke();
-  } else if (e.kind === 'bag') {
-    ctx.beginPath(); ctx.moveTo(-12, -10); ctx.lineTo(-4, -7); ctx.lineTo(-1, -13); ctx.lineTo(3, -6); ctx.lineTo(11, -11);
-    ctx.quadraticCurveTo(9, -3, 11, 6); ctx.lineTo(7, 10); ctx.lineTo(3, 5); ctx.lineTo(-1, 11); ctx.lineTo(-5, 5); ctx.lineTo(-10, 9); ctx.lineTo(-12, 2); ctx.closePath();
-    ctx.fillStyle = 'rgba(238,202,176,.55)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,237,207,.87)'; ctx.lineWidth = 1.1; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-7, -4); ctx.quadraticCurveTo(-1, -1, 7, -4); ctx.strokeStyle = 'rgba(247,236,212,.68)'; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-8, -7); ctx.quadraticCurveTo(-13, -16, -7, -14); ctx.moveTo(7, -7); ctx.quadraticCurveTo(13, -16, 8, -13); ctx.strokeStyle = 'rgba(255,245,224,.95)'; ctx.lineWidth = 1.5; ctx.stroke();
-  } else if (e.kind === 'ring') {
-    ctx.save(); ctx.shadowColor = e.color; ctx.shadowBlur = 5; ctx.strokeStyle = e.color; ctx.lineWidth = 5.1; ctx.beginPath(); ctx.ellipse(0, 0, 10, 7.3, 0, 0, TAU); ctx.stroke(); ctx.restore();
-    ctx.strokeStyle = 'rgba(251,255,231,.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, -1, 10, 7.1, 0, Math.PI * 1.08, Math.PI * 1.95); ctx.stroke();
-  } else if (e.kind === 'net') {
-    ctx.strokeStyle = '#f1d5ff'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(-15, -9); ctx.quadraticCurveTo(0, -17, 14, -6); ctx.quadraticCurveTo(19, 6, 9, 11); ctx.quadraticCurveTo(-5, 13, -14, 4); ctx.quadraticCurveTo(-18, -1, -15, -9); ctx.stroke();
-    for (let i = 0; i < 5; i++) { const x = -12 + i * 6; ctx.beginPath(); ctx.moveTo(x, -12); ctx.quadraticCurveTo(x + 10, 0, x - 1, 12); ctx.strokeStyle = `rgba(241,220,255,${.88 - i * .08})`; ctx.lineWidth = 1; ctx.stroke(); }
-    ctx.beginPath(); ctx.moveTo(-16, -6); ctx.lineTo(-20, -11); ctx.moveTo(16, 7); ctx.lineTo(20, 11); ctx.strokeStyle = '#eccfff'; ctx.lineWidth = 1.4; ctx.stroke();
+  // The face is the collectible: a die-cut sticker, white outline and all.
+  const faceSize = Math.max(26, (e.r || 28) * 2.35) / Math.max(.55, e.scale);
+  const faceImage = FACE_IMAGES[e.face];
+  if (faceImage && faceImage.complete && faceImage.naturalWidth) {
+    const faceW = faceSize * (faceImage.naturalWidth / faceImage.naturalHeight);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 22, 36, .5)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+    ctx.drawImage(faceImage, -faceW / 2, -faceSize / 2, faceW, faceSize);
+    ctx.restore();
+  } else {
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(12, (e.r || 28) / Math.max(.55, e.scale)), 0, TAU);
+    ctx.fillStyle = 'rgba(8, 44, 64, .92)'; ctx.fill();
+    ctx.strokeStyle = e.color; ctx.lineWidth = 2; ctx.stroke();
   }
-  ctx.restore();
-  const tag = `${PLASTIC_NAMES[e.kind] || 'PLASTIC'}  +${e.points}`;
+  const tag = `+${e.points}`;
   ctx.font = '500 7px "DM Mono", monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const tagWidth = ctx.measureText(tag).width + 10;
   const tagY = e.y + Math.max(22, haloRadius * .78) + 8;
@@ -543,6 +554,7 @@ function catchEntity(index) {
     scorePopups.push({ text: `+${e.points}`, x: e.x, y: e.y - 13, color: '#d8ff98', life: .8 });
     announce(`${e.label}  ·  +${e.points} pts`);
     playPlasticCatch(e.kind);
+    playCatchVoice();
   } else {
     lives--; fishCount++; score -= 50;
     emit(e.x, e.y, '#ffa08b', 18, 105); shake = .22;
@@ -659,6 +671,12 @@ function finishGame(ranOutOfLives) {
 
 function gameTick(t, dt) {
   elapsed = t - startTime;
+  if (dragTargetX != null && mode === 'playing') {
+    const desiredX = clamp(dragTargetX, 62, width - 62);
+    const errorX = desiredX - boatX;
+    const maxStep = width * 3.0 * dt;
+    boatX += clamp(errorX * (1 - Math.exp(-dt * 14)), -maxStep, maxStep);
+  }
   if (handActive) {
     const desiredX = clamp(handTargetX * width, 62, width - 62);
     const errorX = desiredX - boatX;
@@ -787,6 +805,25 @@ function playNoiseBurst(duration = .18, volume = .025, centerFrequency = 900) {
   source.connect(filter); filter.connect(envelope); envelope.connect(audioMaster);
   const offset = random(0, Math.max(0, source.buffer.duration - duration));
   source.start(ac.currentTime, offset, duration); source.stop(ac.currentTime + duration + .01);
+}
+
+const CATCH_VOICES = ['catch-1.mp3', 'catch-2.mp3'].map((src) => {
+  const clip = new Audio(src);
+  clip.preload = 'auto';
+  clip.volume = .95;
+  return clip;
+});
+let catchVoiceIndex = 0;
+// Two voice notes, alternating, so a run of quick catches does not sound like one clip looping.
+function playCatchVoice() {
+  if (!soundOn || !CATCH_VOICES.length) return;
+  const clip = CATCH_VOICES[catchVoiceIndex];
+  catchVoiceIndex = (catchVoiceIndex + 1) % CATCH_VOICES.length;
+  try {
+    clip.currentTime = 0;
+    const started = clip.play();
+    if (started && started.catch) started.catch(() => {});
+  } catch (error) { /* a blocked autoplay is not worth interrupting the game */ }
 }
 
 function playPlasticCatch(kind) {
@@ -1201,6 +1238,25 @@ ui.sound.addEventListener('click', () => {
 ui.sound.classList.add('muted');
 ui.sound.setAttribute('aria-label', 'Turn sound on');
 ui.sound.title = 'Turn sound on';
+// Thumb control: drag anywhere on the play area to steer the fisherman.
+const dragSurface = document.querySelector('.game-shell') || canvas;
+dragSurface.addEventListener('pointerdown', (event) => {
+  if (mode !== 'playing') return;
+  dragPointerId = event.pointerId;
+  dragTargetX = event.clientX;
+  if (dragSurface.setPointerCapture) dragSurface.setPointerCapture(event.pointerId);
+});
+dragSurface.addEventListener('pointermove', (event) => {
+  if (dragPointerId !== event.pointerId) return;
+  dragTargetX = event.clientX;
+});
+const endDrag = (event) => {
+  if (dragPointerId !== event.pointerId) return;
+  dragPointerId = null; dragTargetX = null;
+};
+dragSurface.addEventListener('pointerup', endDrag);
+dragSurface.addEventListener('pointercancel', endDrag);
+dragSurface.addEventListener('pointerleave', endDrag);
 window.addEventListener('resize', resize, { passive: true });
 window.addEventListener('keydown', (event) => {
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();

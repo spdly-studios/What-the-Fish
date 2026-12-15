@@ -1,8 +1,8 @@
 # What the Fish!?
 
-A one-minute ocean-cleanup arcade game. Steer the little boat left and right to guide the hook through the water. Catch plastic for points; catching a fish costs 50 points and one of your three lives.
+A one-minute ocean-cleanup arcade game. Steer the little boat left and right to guide the hook through the water. Catch the floating faces for points; catching a fish costs 50 points and one of your three lives.
 
-The sea has layered surface motion and moving sunlight. Fish cruise smoothly at a shared pace, with small individual depth changes and brief surprise moves; some cautiously follow a nearby hook, then drift away when it leaves. Each plastic type has a distinct silhouette and an on-screen point label. Sound includes soft surf and bubbles, hook movement cues, fish movement, splashy catches, and end-of-game themes. Audio is synthesized locally with Web Audio.
+The sea has layered surface motion and moving sunlight. Fish cruise smoothly at a shared pace, with small individual depth changes and brief surprise moves; some cautiously follow a nearby hook, then drift away when it leaves. Every collectible is a face cut from a photo, background removed and outlined like a die-cut sticker, labelled with the points it carries. The captain wears a sticker face too; the skiff, the sea and the fish are unchanged. Sound includes soft surf and bubbles, hook movement cues, fish movement, splashy catches, and end-of-game themes. Audio is synthesized locally with Web Audio.
 
 ## Deploy to Cloudflare Pages
 

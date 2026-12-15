@@ -571,8 +571,15 @@ function catchEntity(index) {
     emit(e.x, e.y, '#ccfb82', e.kind === 'net' ? 22 : 18, 112);
     scorePopups.push({ text: `+${e.points}`, x: e.x, y: e.y - 13, color: '#d8ff98', life: .8 });
     announce(`${e.label}  ·  +${e.points} pts`);
-    playPlasticCatch(e.kind);
-    playCatchVoice();
+    // One sound for the whole swipe: a face that arrives while the previous catch is still
+    // fresh joins that event instead of firing its own clip and its own sparkle.
+    if (now - catchEventAt > CATCH_EVENT_GAP_MS) {
+      catchEventAt = now;
+      playPlasticCatch(e.kind);
+      playCatchVoice();
+    } else {
+      catchEventAt = now;
+    }
   } else {
     lives--; fishCount++; score -= 50;
     emit(e.x, e.y, '#ffa08b', 18, 105); shake = .22;
@@ -837,16 +844,32 @@ const CATCH_VOICES = ['catch-1.mp3', 'catch-2.mp3'].map((src) => {
   return clip;
 });
 let catchVoiceIndex = 0;
+// A swipe that collects several faces is one catch event, not several: catches closer
+// together than this belong to the same event and share its single sound.
+const CATCH_EVENT_GAP_MS = 420;
+const CATCH_VOICE_TAIL_MS = 140;
+const CATCH_VOICE_QUEUE_LIMIT_MS = 2200;
+let catchEventAt = -Infinity;
+let catchVoiceBusyUntil = 0;
 // Two voice notes, alternating, so a run of quick catches does not sound like one clip looping.
 function playCatchVoice() {
   if (!soundOn || !CATCH_VOICES.length) return;
+  const now = performance.now();
+  // Never start a line on top of one that is still speaking, and leave a small gap after it.
+  const startAt = Math.max(now, catchVoiceBusyUntil);
+  if (startAt - now > CATCH_VOICE_QUEUE_LIMIT_MS) return;
   const clip = CATCH_VOICES[catchVoiceIndex];
   catchVoiceIndex = (catchVoiceIndex + 1) % CATCH_VOICES.length;
-  try {
-    clip.currentTime = 0;
-    const started = clip.play();
-    if (started && started.catch) started.catch(() => {});
-  } catch (error) { /* a blocked autoplay is not worth interrupting the game */ }
+  const length = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration * 1000 : 1100;
+  catchVoiceBusyUntil = startAt + length + CATCH_VOICE_TAIL_MS;
+  const start = () => {
+    try {
+      clip.currentTime = 0;
+      const started = clip.play();
+      if (started && started.catch) started.catch(() => {});
+    } catch (error) { /* a blocked autoplay is not worth interrupting the game */ }
+  };
+  if (startAt - now < 30) start(); else setTimeout(start, Math.round(startAt - now));
 }
 
 function playPlasticCatch(kind) {
@@ -1219,94 +1242,12 @@ function scheduleHandFrame(now) {
     .catch((error) => handleHandWorkerError(error?.message || String(error), { name: error?.name, stage: 'capture_frame', stack: error?.stack }));
 }
 let frameErrorCount = 0;
-let slowFrameLogged = false;
-// ?debug=1 puts the frame timing on the canvas itself, so a phone that freezes still shows
-// the numbers from its last frame: the overlay is part of the picture, not a DOM element.
-const DEBUG_OVERLAY = new URLSearchParams(location.search).get('debug') === '1';
-let worstFrameMs = 0, lastFrameMs = 0, lastFrameError = '';
 // A bad frame must not stop the loop: log it, put the transform back and keep drawing.
-function drawDebugOverlay() {
-  try {
-    const lines = [
-      `frame ${Math.round(lastFrameMs)}ms  worst ${Math.round(worstFrameMs)}ms`,
-      `e ${entities.length}  p ${particles.length}  pop ${scorePopups.length}  caught ${caughtItems.length}`,
-      `${width}x${height} dpr ${dpr.toFixed(2)}  ${mode}  ${(elapsed / 1000).toFixed(1)}s`,
-      `hook ${Math.round(hookY)} target ${Math.round(hookDepthTarget)} boat ${Math.round(boatX)}`,
-    ];
-    if (lastFrameError) lines.push(`err ${lastFrameError.slice(0, 44)}`);
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    let widest = 0;
-    for (const line of lines) widest = Math.max(widest, ctx.measureText(line).width);
-    const pad = 6, lineHeight = 13, x = 8, y = 94;
-    ctx.fillStyle = 'rgba(2, 22, 34, .88)';
-    ctx.fillRect(x, y, widest + pad * 2, lines.length * lineHeight + pad);
-    ctx.fillStyle = '#c8ff78';
-    lines.forEach((line, i) => ctx.fillText(line, x + pad, y + pad - 1 + i * lineHeight));
-    ctx.restore();
-  } catch (error) { /* the overlay must never be the thing that breaks a frame */ }
-}
 function reportFrameError(error) {
   frameErrorCount += 1;
   if (frameErrorCount > 5) return;
   console.error('[What the Fish!? frame]', error?.message || String(error), error?.stack || '');
 }
-// Nothing a frame does may stop the loop: the body, the resize and the overlay all run
-// inside the try, and the next frame is requested from finally. A throw therefore shows
-// up on screen instead of freezing the picture with the last numbers still on it.
-let fatalText = '';
-let lastPaintAt = performance.now();
-
-function fatalLines(error) {
-  const message = error?.message || String(error);
-  const stack = (error?.stack || '').split('\n').filter(Boolean).slice(0, 3).join('\n');
-  return message + (stack ? '\n' + stack : '');
-}
-
-function drawFatalBox() {
-  try {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    const lines = fatalText.split('\n').slice(0, 6);
-    let widest = 0;
-    for (const line of lines) widest = Math.max(widest, ctx.measureText(line).width);
-    const pad = 7, lineHeight = 14, x = 6, y = DEBUG_OVERLAY ? 158 : 60;
-    const boxW = Math.min(width - 12, widest + pad * 2);
-    const boxH = lines.length * lineHeight + pad * 2;
-    ctx.fillStyle = '#ff1f4b';
-    ctx.fillRect(x, y, boxW, boxH);
-    ctx.fillStyle = '#ffffff';
-    lines.forEach((line, i) => ctx.fillText(line.slice(0, 96), x + pad, y + pad + i * lineHeight));
-    ctx.restore();
-  } catch (error) { /* the error box must never be the thing that breaks a frame */ }
-}
-
-function paintFatal(label, error) {
-  fatalText = label + '\n' + fatalLines(error);
-  drawFatalBox();
-}
-
-window.addEventListener('error', (event) => {
-  const where = `${(event.filename || '').split('/').pop() || '?'}:${event.lineno || 0}:${event.colno || 0}`;
-  paintFatal(`JS ERROR ${where}`, event.error || event.message);
-});
-window.addEventListener('unhandledrejection', (event) => {
-  paintFatal('UNHANDLED PROMISE', event.reason);
-});
-
-// The interval runs off the timer queue, so it still reports when requestAnimationFrame
-// has stopped calling us.
-setInterval(() => {
-  const gap = performance.now() - lastPaintAt;
-  if (mode === 'playing' && gap > 1400) {
-    paintFatal(`LOOP STALLED ${(gap / 1000).toFixed(1)}s  frame ${Math.round(lastFrameMs)}ms`,
-      `entities ${entities.length} particles ${particles.length} popups ${scorePopups.length} caught ${caughtItems.length}`);
-  }
-}, 500);
 
 function paint(t) {
   try {
@@ -1314,14 +1255,6 @@ function paint(t) {
     if (!lastFrame || resized) lastFrame = t;
     const rawDt = (t - lastFrame) / 1000;
     const dt = Math.min(.04, Math.max(.001, rawDt)); lastFrame = t;
-    lastFrameMs = rawDt * 1000;
-    if (lastFrameMs > worstFrameMs) worstFrameMs = lastFrameMs;
-    if (rawDt > .35 && !slowFrameLogged) {
-      slowFrameLogged = true;
-      console.warn('[What the Fish!? slow frame]', Math.round(rawDt * 1000) + 'ms',
-        JSON.stringify({ entities: entities.length, particles: particles.length, popups: scorePopups.length,
-          caught: caughtItems.length, width, height, dpr, mode }));
-    }
     scheduleHandFrame(t);
     const shakeX = shake > 0 ? Math.sin(t * .13) * shake * 8 : 0;
     ctx.save(); ctx.translate(shakeX, 0);
@@ -1336,15 +1269,10 @@ function paint(t) {
     }
     if (particles.length || scorePopups.length) drawParticles(dt);
     ctx.restore();
-    if (DEBUG_OVERLAY) drawDebugOverlay();
   } catch (error) {
     try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } catch (restoreError) { /* ignore */ }
-    lastFrameError = error?.message || String(error);
     reportFrameError(error);
-    paintFatal('FRAME ERROR', error);
   } finally {
-    lastPaintAt = performance.now();
-    if (fatalText) drawFatalBox();
     requestAnimationFrame(paint);
   }
 }

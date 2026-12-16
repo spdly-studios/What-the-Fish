@@ -29,12 +29,12 @@ const PLASTICS = [
 const FISH_BEHAVIORS = ['cruiser', 'curious', 'curious', 'wanderer'];
 // Every collectible is a face cut from a photo. The plastic types survive only as
 // point values, so each type picks from its own set of faces.
-const FACE_SETS = { ring: [7, 8, 11], bag: [5, 6, 14], can: [3, 4, 13], bottle: [1, 2, 12], net: [9, 10] };
+const FACE_SETS = { ring: [7, 8, 11, 15], bag: [5, 6, 14, 15], can: [3, 4, 13, 15], bottle: [1, 2, 12, 15], net: [9, 10, 15] };
 // Stickers carry a baked drop shadow, so they are drawn a little larger to keep the head
 // the same size on screen as the unshadowed art was.
 const STICKER_PAD = 1.125;
 const FACE_IMAGES = {};
-for (let faceIndex = 1; faceIndex <= 14; faceIndex++) {
+for (let faceIndex = 1; faceIndex <= 15; faceIndex++) {
   const faceImage = new Image();
   faceImage.decoding = 'async';
   faceImage.src = `face-${faceIndex}.png`;
